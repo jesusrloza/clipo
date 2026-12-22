@@ -1,0 +1,12 @@
+[Unit]
+Description=Historial del portapapeles (clipo)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.cargo/bin/clipo daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

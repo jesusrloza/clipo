@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17494a"/><stop offset=".5" stop-color="#0d1c20"/><stop offset="1" stop-color="#123249"/></linearGradient>
+    <linearGradient id="acento" gradientUnits="userSpaceOnUse" x1="24" y1="28" x2="104" y2="100"><stop offset="0" stop-color="#5eead4"/><stop offset=".5" stop-color="#2dd4bf"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#fondo)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#5eead4" stroke-opacity=".28" stroke-width="1.5"/>
+  <!-- copias apiladas: la última, delante -->
+  <rect x="46" y="24" width="56" height="62" rx="12" fill="#38bdf8" fill-opacity=".3"/>
+  <rect x="36" y="33" width="56" height="62" rx="12" fill="#1d6f78"/>
+  <rect x="26" y="42" width="56" height="62" rx="12" fill="url(#acento)"/>
+  <path d="M39 62h30M39 74h30M39 86h17" fill="none" stroke="#0b1417" stroke-width="6" stroke-linecap="round"/>
+</svg>

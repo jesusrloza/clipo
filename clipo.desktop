@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=clipo
+Comment=Historial del portapapeles
+Exec=clipo
+Icon=clipo
+Terminal=false
+Categories=Utility;
+Keywords=portapapeles;copiar;pegar;historial;clipboard;contraseñas;qr;
+StartupWMClass=clipo

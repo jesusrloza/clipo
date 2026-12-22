@@ -1,0 +1,177 @@
+//! Aspecto de la ventana: fondo oscuro con manchas
+//! de color, tarjetas translúcidas, acento con degradado, letra Atkinson Hyperlegible e iconos Lucide.
+use eframe::egui::{
+    self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Mesh, Pos2, Rect, Response, RichText,
+    Role, Stroke, WidgetInfo, pos2, vec2,
+};
+use lucide_icons::Icon;
+use std::sync::Arc;
+
+pub const BACKGROUND: Color32 = Color32::from_rgb(11, 20, 23);
+pub const SURFACE: Color32 = Color32::from_rgba_premultiplied(9, 14, 14, 13);
+pub const CHIP: Color32 = Color32::from_rgb(27, 43, 45);
+pub const BORDER: Color32 = Color32::from_rgb(40, 62, 63);
+pub const TEXT: Color32 = Color32::from_rgb(232, 245, 242);
+pub const MUTED: Color32 = Color32::from_rgb(158, 182, 179);
+pub const ACCENT: Color32 = Color32::from_rgb(45, 212, 191);
+pub const ACCENT_2: Color32 = Color32::from_rgb(56, 189, 248);
+pub const ACCENT_SOFT: Color32 = Color32::from_rgb(18, 58, 57);
+pub const RADIUS: f32 = 14.0;
+
+pub fn icons(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("lucide".into()))
+}
+
+/// Instala letras e iconos. Devuelve un aviso si la fuente elegida no está instalada.
+pub fn set_fonts(ctx: &egui::Context, font: &str) -> Option<String> {
+    let mut fonts = FontDefinitions::default();
+    let mut add = |name: &str, data: FontData, families: &[FontFamily]| {
+        fonts.font_data.insert(name.into(), Arc::new(data));
+        for family in families {
+            fonts.families.entry(family.clone()).or_default().insert(0, name.into());
+        }
+    };
+    let system = system_font(font);
+    if let Some(bytes) = &system {
+        // También como respaldo de la letra de la interfaz, para que los símbolos de Nerd Fonts salgan en los alias.
+        add("sistema", FontData::from_owned(bytes.clone()), &[FontFamily::Monospace, FontFamily::Proportional]);
+    }
+    let atkinson = FontData::from_static(include_bytes!("../assets/AtkinsonHyperlegibleNext.ttf"));
+    add("atkinson", atkinson, &[FontFamily::Proportional]);
+    let lucide = FontData::from_static(lucide_icons::LUCIDE_FONT_BYTES);
+    add("lucide", lucide, &[FontFamily::Name("lucide".into())]);
+    ctx.set_fonts(fonts);
+    system.is_none().then(|| format!("No encuentro la fuente «{font}»; uso la predeterminada."))
+}
+
+#[cfg(target_os = "linux")]
+fn system_font(name: &str) -> Option<Vec<u8>> {
+    let pattern = format!("{name}:style=Regular");
+    let output = std::process::Command::new("fc-match").args(["-f", "%{family}\n%{file}", &pattern]).output().ok()?;
+    let output = String::from_utf8(output.stdout).ok()?;
+    let (family, file) = output.split_once('\n')?;
+    // fc-match siempre contesta con algo: si no es la familia pedida, es que no está.
+    family.split(',').any(|f| f.eq_ignore_ascii_case(name.trim())).then(|| std::fs::read(file).ok())?
+}
+
+#[cfg(not(target_os = "linux"))]
+fn system_font(name: &str) -> Option<Vec<u8>> {
+    let mut fonts = fontdb::Database::new();
+    fonts.load_system_fonts();
+    let id = fonts.query(&fontdb::Query { families: &[fontdb::Family::Name(name.trim())], ..Default::default() })?;
+    // Un archivo con varias letras (`.ttc`) trae la normal en la posición `face`; egui usa la primera.
+    fonts.with_face_data(id, |data, face| (face == 0).then(|| data.to_vec()))?
+}
+
+/// Icono de la ventana en la barra de tareas; en Linux lo pone `clipo.desktop`.
+pub fn app_icon() -> egui::IconData {
+    let picture = image::load_from_memory(include_bytes!("../assets/clipo.png")).expect("va en el ejecutable").into_rgba8();
+    egui::IconData { width: picture.width(), height: picture.height(), rgba: picture.into_raw() }
+}
+
+pub fn set_style(ctx: &egui::Context) {
+    ctx.set_theme(egui::Theme::Dark);
+    ctx.all_styles_mut(|style| {
+        style.spacing.button_padding = vec2(10.0, 6.0);
+        style.spacing.interact_size.y = 30.0;
+        style.spacing.scroll = egui::style::ScrollStyle::thin();
+        let visuals = &mut style.visuals;
+        visuals.override_text_color = Some(TEXT);
+        visuals.extreme_bg_color = BACKGROUND;
+        visuals.selection.bg_fill = Color32::from_rgb(20, 92, 88);
+        visuals.selection.stroke = Stroke::new(1.0, ACCENT);
+        visuals.text_cursor.stroke = Stroke::new(2.0, ACCENT);
+        let widgets = &mut visuals.widgets;
+        for (widget, fill, border) in [
+            (&mut widgets.inactive, CHIP, BORDER),
+            (&mut widgets.hovered, ACCENT_SOFT, ACCENT),
+            (&mut widgets.active, ACCENT_SOFT, ACCENT),
+        ] {
+            widget.weak_bg_fill = fill;
+            widget.bg_fill = fill;
+            widget.bg_stroke = Stroke::new(1.0, border);
+            widget.corner_radius = CornerRadius::same(9);
+            widget.expansion = 0.0;
+        }
+    });
+}
+
+pub fn icon_button(ui: &mut egui::Ui, icon: Icon, label: &str) -> Response {
+    let button = Button::new(RichText::new(icon.unicode()).font(icons(16.0))).min_size(vec2(32.0, 32.0));
+    let response = ui.add(button);
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
+    response.on_hover_text(label)
+}
+
+/// Botón principal de un formulario.
+pub fn primary_button(ui: &mut egui::Ui, label: &str) -> Response {
+    ui.add(Button::new(RichText::new(label).color(BACKGROUND).strong()).fill(ACCENT).stroke(Stroke::NONE))
+}
+
+/// Fondo de la ventana: rectángulo redondeado con manchas suaves de los dos acentos.
+pub fn backdrop(painter: &egui::Painter, rect: Rect) {
+    const COLUMNS: u32 = 32;
+    let corner = |i: u32| RADIUS * i as f32 / 8.0;
+    let middle = rect.height() - 2.0 * RADIUS;
+    let heights = (0..=8)
+        .map(corner)
+        .chain((1..24).map(|i| RADIUS + middle * i as f32 / 24.0))
+        .chain((0..=8).map(|i| rect.height() - RADIUS + corner(i)));
+
+    let mut mesh = Mesh::default();
+    for (row, y) in (0..).zip(heights) {
+        let into_corner = (RADIUS - y.min(rect.height() - y)).max(0.0);
+        let inset = RADIUS - (RADIUS * RADIUS - into_corner * into_corner).max(0.0).sqrt();
+        for column in 0..=COLUMNS {
+            let x = inset + (rect.width() - 2.0 * inset) * column as f32 / COLUMNS as f32;
+            let point = rect.min + vec2(x, y);
+            mesh.colored_vertex(point, blob_color(rect, point));
+            if row > 0 && column > 0 {
+                let here = row * (COLUMNS + 1) + column;
+                let above = here - COLUMNS - 1;
+                mesh.add_triangle(above - 1, above, here - 1);
+                mesh.add_triangle(above, here, here - 1);
+            }
+        }
+    }
+    painter.add(mesh);
+    painter.rect_stroke(rect, RADIUS, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+}
+
+fn blob_color(rect: Rect, point: Pos2) -> Color32 {
+    let at = (point - rect.min) / rect.size();
+    let blobs = [(0.05, 0.0, 0.6, 0.30, ACCENT), (1.0, 0.0, 0.55, 0.24, ACCENT_2), (0.85, 1.05, 0.5, 0.14, ACCENT)];
+    blobs.into_iter().fold(BACKGROUND, |color, (x, y, radius, strength, blob)| {
+        let distance = (at - vec2(x, y)).length() / radius;
+        color.lerp_to_gamma(blob, strength * (1.0 - distance).max(0.0).powi(2))
+    })
+}
+
+/// Línea fina con degradado entre los dos acentos.
+pub fn gradient_line(painter: &egui::Painter, rect: Rect) {
+    let mut mesh = Mesh::default();
+    for (x, color) in [(rect.left(), ACCENT), (rect.center().x, ACCENT_2), (rect.right(), Color32::TRANSPARENT)] {
+        mesh.colored_vertex(pos2(x, rect.top()), color);
+        mesh.colored_vertex(pos2(x, rect.bottom()), color);
+    }
+    for i in [0, 2] {
+        mesh.add_triangle(i, i + 1, i + 2);
+        mesh.add_triangle(i + 1, i + 3, i + 2);
+    }
+    painter.add(mesh);
+}
+
+/// Texto desenfocado para tapar una contraseña. Son letras falsas y siempre las mismas: desenfocar las de verdad
+/// delataría su longitud y se podría revertir a partir de una grabación de pantalla.
+pub fn blurred_password(ui: &mut egui::Ui) {
+    let (rect, response) = ui.allocate_exact_size(vec2(170.0, 26.0), egui::Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, "Contraseña oculta"));
+    let font = FontId::monospace(17.0);
+    for x in -3..=3 {
+        for y in -2..=2 {
+            let offset = vec2(x as f32 * 1.6, y as f32 * 1.6);
+            let color = TEXT.gamma_multiply(0.05);
+            ui.painter().text(rect.left_center() + offset, egui::Align2::LEFT_CENTER, "k7Qm9xRw2LpZ", font.clone(), color);
+        }
+    }
+}

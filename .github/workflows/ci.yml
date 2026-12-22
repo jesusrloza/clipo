@@ -1,0 +1,63 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      # El programa de verdad: instalarlo, copiar algo y ver que lo guarda.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq xvfb xclip dbus tesseract-ocr tesseract-ocr-spa
+          cargo build --locked
+          export XDG_RUNTIME_DIR=$(mktemp -d) PATH="$PWD/target/debug:$PATH"
+          dbus-run-session -- xvfb-run -a bash -ec '
+            clipo start
+            printf "hola desde CI" | xclip -selection clipboard
+            sleep 2
+            grep -rqx "hola desde CI" ~/.local/share/clipo
+            xclip -selection clipboard -t image/png -i assets/captura.png
+            sleep 15
+            grep -rq Buscar ~/.local/share/clipo/*.txt
+            clipo stop
+            sleep 1
+            clipo status | grep parado'
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          .\install.ps1
+          Start-Sleep 5
+          Set-Clipboard 'hola desde CI'
+          Start-Sleep 3
+          Get-ChildItem -Recurse $env:LOCALAPPDATA\clipo | Format-Table Name, Length
+          $clip = Get-ChildItem $env:LOCALAPPDATA\clipo -File | Where-Object Name -match '^[0-9a-f]{16}$'
+          if ((Get-Content $clip.FullName) -ne 'hola desde CI') { throw 'no guardo la copia' }
+          Start-Process -Wait clipo stop
+          if (Get-Process clipo -ErrorAction SilentlyContinue) { throw 'sigue en marcha' }
+          .\uninstall.ps1
+      - if: runner.os == 'macOS'
+        run: |
+          ./install.sh
+          sleep 5
+          clipo status
+          printf 'hola desde CI' | pbcopy
+          sleep 3
+          ls -la ~/Library/Application\ Support/clipo
+          grep -rqx 'hola desde CI' ~/Library/Application\ Support/clipo
+          clipo stop
+          sleep 1
+          clipo status | grep parado
+          ./uninstall.sh

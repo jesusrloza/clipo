@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="fondo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#17494a"/><stop offset=".5" stop-color="#0d1c20"/><stop offset="1" stop-color="#123249"/></linearGradient>
+    <linearGradient id="acento" gradientUnits="userSpaceOnUse" x1="24" y1="28" x2="104" y2="100"><stop offset="0" stop-color="#5eead4"/><stop offset=".5" stop-color="#2dd4bf"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#fondo)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#5eead4" stroke-opacity=".28" stroke-width="1.5"/>
+  <!-- comillas de «ídem»: lo mismo, otra vez -->
+  <path d="M43 33h15a7 7 0 0 1 6.900 8.200L58 80.500A17 17 0 0 1 41.300 94.500H37.500A7 7 0 0 1 30.600 86.300L36.100 38.900A7 7 0 0 1 43 33Z" fill="url(#acento)"/>
+  <path d="M79 33h15a7 7 0 0 1 6.900 8.200L94 80.500A17 17 0 0 1 77.300 94.500H73.500A7 7 0 0 1 66.600 86.300L72.100 38.900A7 7 0 0 1 79 33Z" fill="url(#acento)" fill-opacity=".62"/>
+</svg>
