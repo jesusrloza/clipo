@@ -117,8 +117,8 @@ closes as soon as you copy something or it loses focus.
   Wayland app read the clipboard. Windows and macOS expose a change counter, so there it is enough to watch it.
 - **Platform code kept apart.** What is specific to each system lives in `*_linux.rs` and `*_desktop.rs` (Windows and
   macOS).
-- **Tested as a real program.** On every push, CI runs clippy and the tests on the three systems, then starts clipo, copies
-  a text and checks that it was saved.
+- **Tested as a real program.** CI runs clippy and the tests, then starts clipo, copies a text and checks that it was saved: on
+  Linux for every code change in `main`, and on the three systems for every release.
 
 I develop clipo and use it daily on Ubuntu with GNOME. The Windows and macOS versions have had much less real use, so
 please open an issue if something fails.
@@ -142,6 +142,9 @@ cargo check --target aarch64-apple-darwin
 - Icons come from the full Lucide set, updated with `cargo update -p lucide-icons`. The ones offered when saving are in
   `ICONS`, in `src/window.rs`.
 - Tray icons (`*-symbolic.svg`) use fills only: GNOME recolors them and ignores strokes.
+
+Versions follow [Semantic Versioning](https://semver.org). [RELEASING.md](RELEASING.md) explains which number to raise, how
+to publish a release and when CI runs.
 
 ## Credits and license
 

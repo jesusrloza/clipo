@@ -1,21 +1,36 @@
 name: CI
+# En main y en los PR, solo Linux. Los tres sistemas, con un tag de versión o a mano: gh workflow run ci.yml
+# Cómo se publica una versión: RELEASING.md
 on:
   push:
     branches: [main]
+    tags: ['v*']
+    # GitHub no aplica este filtro a los tags.
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml || { echo "::error::$GITHUB_REF_NAME no coincide con la versión de Cargo.toml"; exit 1; }
       - run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy
+      - uses: Swatinem/rust-cache@v2
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       # El programa de verdad: instalarlo, copiar algo y ver que lo guarda.
