@@ -1,4 +1,5 @@
 //! Administrador de credenciales de Windows o Llavero de macOS.
+use crate::lang::tr;
 use keyring::v1::{Entry, Error, Result};
 use std::io;
 
@@ -24,8 +25,8 @@ fn entry(id: &str) -> Result<Entry> {
 
 fn explain(error: Error) -> io::Error {
     io::Error::other(match error {
-        Error::NoEntry => "esa contraseña no está en el llavero".into(),
-        error => format!("el llavero ha fallado: {error}"),
+        Error::NoEntry => tr("that password is not in the keychain", "esa contraseña no está en el llavero").into(),
+        error => format!("{}: {error}", tr("the keychain failed", "el llavero ha fallado")),
     })
 }
 

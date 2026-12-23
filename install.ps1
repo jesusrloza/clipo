@@ -23,6 +23,6 @@ New-Link Programs ''        # menu Inicio
 New-Link Startup 'daemon'   # al iniciar sesion
 Start-Process $bin daemon
 if (-not (Get-Command tesseract -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:\Program Files\Tesseract-OCR\tesseract.exe')) {
-    Write-Host 'Opcional, para buscar por el texto de las imagenes: winget install --interactive tesseract-ocr.tesseract'
+    Write-Host 'Optional, to search the text in images: winget install --interactive tesseract-ocr.tesseract'
 }
-Write-Host 'Listo: busca el icono de clipo junto al reloj, quiza tras la flecha de iconos ocultos. El atajo se pone en sus Ajustes.'
+Write-Host 'Done: look for the clipo icon next to the clock, maybe behind the hidden icons arrow. Set a shortcut in its Settings.'

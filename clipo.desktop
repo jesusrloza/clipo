@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=clipo
-Comment=Historial del portapapeles
+Comment=Clipboard history
+Comment[es]=Historial del portapapeles
 Exec=clipo
 Icon=clipo
 Terminal=false

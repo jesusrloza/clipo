@@ -1,5 +1,6 @@
 //! Aspecto de la ventana: fondo oscuro con manchas
 //! de color, tarjetas translúcidas, acento con degradado, letra Atkinson Hyperlegible e iconos Lucide.
+use crate::lang::tr;
 use eframe::egui::{
     self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Mesh, Pos2, Rect, Response, RichText,
     Role, Stroke, WidgetInfo, pos2, vec2,
@@ -41,7 +42,9 @@ pub fn set_fonts(ctx: &egui::Context, font: &str) -> Option<String> {
     let lucide = FontData::from_static(lucide_icons::LUCIDE_FONT_BYTES);
     add("lucide", lucide, &[FontFamily::Name("lucide".into())]);
     ctx.set_fonts(fonts);
-    system.is_none().then(|| format!("No encuentro la fuente «{font}»; uso la predeterminada."))
+    system.is_none().then(|| {
+        format!("{}: {font}", tr("Font not found, using the default one", "No encuentro la fuente, uso la predeterminada"))
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -165,7 +168,7 @@ pub fn gradient_line(painter: &egui::Painter, rect: Rect) {
 /// delataría su longitud y se podría revertir a partir de una grabación de pantalla.
 pub fn blurred_password(ui: &mut egui::Ui) {
     let (rect, response) = ui.allocate_exact_size(vec2(170.0, 26.0), egui::Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, "Contraseña oculta"));
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, tr("Hidden password", "Contraseña oculta")));
     let font = FontId::monospace(17.0);
     for x in -3..=3 {
         for y in -2..=2 {

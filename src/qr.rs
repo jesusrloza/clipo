@@ -1,5 +1,6 @@
 //! Códigos QR con colores, forma y logotipo a elegir: corrección Q, versión 4 como mínimo, esquinas cuadradas y margen
 //! de 2 módulos.
+use crate::lang::tr;
 use image::{Rgba, RgbaImage, imageops};
 use qrcodegen::{QrCode, QrCodeEcc, QrSegment, Version};
 use std::{fmt, io};
@@ -8,12 +9,17 @@ const MARGIN: f32 = 2.0;
 /// Lado de la imagen que se copia, en píxeles.
 pub const PIXELS: u32 = 1024;
 
-/// Forma de los módulos: clave que se guarda en la configuración y nombre visible.
-pub const SHAPES: [(&str, &str); 4] =
-    [("square", "Cuadrado"), ("rounded", "Suave"), ("extra-rounded", "Redondo"), ("dots", "Puntos")];
+/// Forma de los módulos: clave que se guarda en la configuración y nombre visible en inglés y español.
+pub const SHAPES: [(&str, &str, &str); 4] = [
+    ("square", "Square", "Cuadrado"),
+    ("rounded", "Soft", "Suave"),
+    ("extra-rounded", "Round", "Redondo"),
+    ("dots", "Dots", "Puntos"),
+];
 
 /// Partes con color propio (marcos y centros son los de las tres esquinas), en el orden de `Style::colors`.
-pub const PARTS: [&str; 4] = ["Módulos", "Marcos", "Centros", "Fondo"];
+pub const PARTS: [(&str, &str); 4] =
+    [("Modules", "Módulos"), ("Frames", "Marcos"), ("Centers", "Centros"), ("Background", "Fondo")];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
@@ -39,7 +45,7 @@ impl Style {
     /// Lee lo que escribe `Display`: `forma|#módulos|#marco|#centro|#fondo|logotipo`.
     pub fn parse(text: &str) -> Option<Style> {
         let mut parts = text.splitn(6, '|');
-        let shape = parts.next().filter(|shape| SHAPES.iter().any(|(key, _)| key == shape))?.into();
+        let shape = parts.next().filter(|shape| SHAPES.iter().any(|(key, ..)| key == shape))?.into();
         let mut colors = [[0; 3]; 4];
         for color in &mut colors {
             *color = parse_hex(parts.next()?)?;
@@ -78,7 +84,8 @@ pub fn parse_hex(text: &str) -> Option<[u8; 3]> {
 }
 
 pub fn load_logo(path: &str) -> io::Result<RgbaImage> {
-    let logo = image::open(path).map_err(|e| io::Error::other(format!("no pude abrir el logotipo {path}: {e}")))?;
+    let logo = image::open(path)
+        .map_err(|e| io::Error::other(format!("{} {path}: {e}", tr("could not open the logo", "no pude abrir el logotipo"))))?;
     // El QR lo dibuja a unos 300 píxeles.
     Ok(if logo.width().max(logo.height()) > 1000 { logo.thumbnail(1000, 1000) } else { logo }.into_rgba8())
 }
@@ -86,7 +93,7 @@ pub fn load_logo(path: &str) -> io::Result<RgbaImage> {
 pub fn draw(text: &str, style: &Style, pixels: u32, logo: Option<&RgbaImage>) -> io::Result<RgbaImage> {
     let segments = [QrSegment::make_bytes(text.as_bytes())];
     let code = QrCode::encode_segments_advanced(&segments, QrCodeEcc::Quartile, Version::new(4), Version::MAX, None, false)
-        .map_err(|_| io::Error::other("el enlace es demasiado largo para un QR"))?;
+        .map_err(|_| io::Error::other(tr("the link is too long for a QR code", "el enlace es demasiado largo para un QR")))?;
     let modules = code.size();
     let hole = if logo.is_some() { logo_modules(modules) } else { 0 };
     let hole_start = (modules - hole) / 2;
@@ -174,7 +181,7 @@ mod tests {
         let long = format!("https://ejemplo.com/{}", "a".repeat(300));
         let logo = RgbaImage::from_pixel(200, 160, Rgba([0, 40, 75, 255]));
         let two_colors = [[21, 47, 74], [192, 159, 119], [21, 47, 74], [255; 3]];
-        for (shape, _) in SHAPES {
+        for (shape, ..) in SHAPES {
             for colors in [Style::default().colors, two_colors] {
                 for (text, logo) in [("https://a.mx", None), ("https://a.mx", Some(&logo)), (&long, Some(&logo))] {
                     let style = Style { shape: shape.into(), colors, ..Style::default() };

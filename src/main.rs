@@ -5,6 +5,7 @@ mod config;
 mod daemon;
 mod history;
 mod kind;
+mod lang;
 mod ocr;
 #[cfg(not(target_os = "linux"))]
 mod pasteboard;
@@ -22,9 +23,20 @@ mod tray;
 mod watch;
 mod window;
 
+use crate::lang::tr;
 use std::error::Error;
 
-const HELP: &str = "clipo: historial del portapapeles
+const HELP: &str = "clipo: clipboard history
+
+  clipo          open the window (and start the daemon if needed)
+  clipo toggle   open the window, or close it if it is open; for a keyboard shortcut
+  clipo start    start the daemon in the background
+  clipo stop     stop it
+  clipo status   tell whether it is running
+  clipo daemon   run it in this terminal, to see its messages
+  clipo help     this help";
+
+const HELP_ES: &str = "clipo: historial del portapapeles
 
   clipo          abre la ventana (y arranca el daemon si hace falta)
   clipo toggle   abre la ventana, o la cierra si ya está abierta; para un atajo de teclado
@@ -35,6 +47,7 @@ const HELP: &str = "clipo: historial del portapapeles
   clipo help     esta ayuda";
 
 fn main() -> Result<(), Box<dyn Error>> {
+    let _ = config::load(); // por el idioma; si no se puede leer, ya avisa la ventana
     let args: Vec<String> = std::env::args().skip(1).collect();
     // `start` espera a tener el daemon en marcha: si no, él heredaría la terminal y se cerraría con ella.
     if !matches!(args.first().map(String::as_str), None | Some("toggle" | "start" | "forget")) {
@@ -60,16 +73,21 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["stop"] => service::stop(),
         ["status"] => {
             match service::pid(service::DAEMON)? {
-                Some(pid) => println!("en marcha (proceso {pid}), {} copias", history::count(&history::open()?)?),
-                None => println!("parado; arráncalo con «clipo start»"),
+                Some(pid) => println!(
+                    "{} {pid}), {} {}",
+                    tr("running (process", "en marcha (proceso"),
+                    history::count(&history::open()?)?,
+                    tr("copies", "copias")
+                ),
+                None => println!("{}", tr("stopped; start it with \"clipo start\"", "parado; arráncalo con «clipo start»")),
             }
             Ok(())
         }
         ["help" | "-h" | "--help"] => {
-            println!("{HELP}");
+            println!("{}", tr(HELP, HELP_ES));
             Ok(())
         }
-        _ => Err(format!("no conozco esa orden\n\n{HELP}").into()),
+        _ => Err(format!("{}\n\n{}", tr("unknown command", "no conozco esa orden"), tr(HELP, HELP_ES)).into()),
     }
 }
 

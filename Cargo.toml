@@ -2,7 +2,7 @@
 name = "clipo"
 version = "0.1.0"
 edition = "2024"
-description = "Historial del portapapeles para Linux, Windows y macOS, con buscador"
+description = "Searchable clipboard history for Linux, Windows and macOS"
 license = "MIT"
 repository = "https://github.com/jesusrloza/clipo"
 

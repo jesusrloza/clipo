@@ -4,6 +4,7 @@
 #[cfg_attr(not(target_os = "linux"), path = "names_desktop.rs")]
 mod names;
 
+use crate::lang::tr;
 pub use names::{claim, pid};
 use std::error::Error;
 use std::process::{Command, Stdio};
@@ -32,7 +33,11 @@ pub fn start() -> Result<(), Box<dyn Error>> {
         }
         thread::sleep(Duration::from_millis(50));
     }
-    Err("el daemon no arranca; ejecuta «clipo daemon» para ver el error".into())
+    Err(tr(
+        "the daemon does not start; run \"clipo daemon\" to see the error",
+        "el daemon no arranca; ejecuta «clipo daemon» para ver el error",
+    )
+    .into())
 }
 
 pub fn stop() -> Result<(), Box<dyn Error>> {

@@ -1,4 +1,5 @@
 //! Secret Service: GNOME Keyring o KWallet.
+use crate::lang::tr;
 use secret_service::blocking::SecretService;
 use secret_service::{EncryptionType, Error};
 use std::collections::HashMap;
@@ -51,9 +52,12 @@ fn attributes(id: &str) -> HashMap<&str, &str> {
 
 fn explain(error: Error) -> io::Error {
     io::Error::other(match error {
-        Error::Locked | Error::Prompt => "el llavero está bloqueado".into(),
-        Error::NoResult => "esa contraseña no está en el llavero".into(),
-        Error::Unavailable => "no hay ningún llavero en marcha (GNOME Keyring, KWallet…)".into(),
-        error => format!("el llavero ha fallado: {error}"),
+        Error::Locked | Error::Prompt => tr("the keychain is locked", "el llavero está bloqueado").into(),
+        Error::NoResult => tr("that password is not in the keychain", "esa contraseña no está en el llavero").into(),
+        Error::Unavailable => {
+            tr("no keychain is running (GNOME Keyring, KWallet…)", "no hay ningún llavero en marcha (GNOME Keyring, KWallet…)")
+                .into()
+        }
+        error => format!("{}: {error}", tr("the keychain failed", "el llavero ha fallado")),
     })
 }

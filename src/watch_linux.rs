@@ -1,3 +1,4 @@
+use crate::lang::tr;
 use crate::{daemon, ocr, service, tray};
 use std::error::Error;
 use std::path::Path;
@@ -10,7 +11,7 @@ use x11rb::wrapper::ConnectionExt as _;
 /// Usa X11 (vía XWayland) porque GNOME no deja que una app Wayland sin foco lea el portapapeles.
 pub fn run(dir: &Path) -> Result<(), Box<dyn Error>> {
     let Some(_name) = service::claim(service::DAEMON)? else {
-        println!("clipo ya está en marcha.");
+        println!("{}", tr("clipo is already running.", "clipo ya está en marcha."));
         return Ok(());
     };
     let clipboard = Clipboard::new()?;
@@ -23,7 +24,7 @@ pub fn run(dir: &Path) -> Result<(), Box<dyn Error>> {
     let root = changes.setup().roots[screen].root;
     changes.xfixes_query_version(5, 0)?.reply()?;
     changes.xfixes_select_selection_input(root, atoms.clipboard, SelectionEventMask::SET_SELECTION_OWNER)?.check()?;
-    eprintln!("clipo: vigilando el portapapeles; historial en {}", dir.display());
+    eprintln!("clipo: {} {}", tr("watching the clipboard; history in", "vigilando el portapapeles; historial en"), dir.display());
 
     let tray = tray::show(dir);
     let read_images = ocr::start(dir);

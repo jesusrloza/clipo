@@ -1,5 +1,6 @@
 //! Vigila el portapapeles y guarda cada copia. Cómo se entera de que hay una nueva depende del sistema: `watch_linux.rs`
 //! y `watch_desktop.rs`.
+use crate::lang::tr;
 use crate::{config, history};
 use image::RgbaImage;
 use std::io;
@@ -23,16 +24,18 @@ pub fn keep(dir: &Path, copied: Result<Copied, arboard::Error>, secret: bool) ->
     match copied {
         Err(arboard::Error::ContentNotAvailable) => None,
         Err(e) => {
-            eprintln!("clipo: no pude leer la copia: {e}");
+            eprintln!("clipo: {}: {e}", tr("could not read the copy", "no pude leer la copia"));
             None
         }
         Ok(_) if secret => {
-            eprintln!("clipo: copia privada ignorada");
+            eprintln!("clipo: {}", tr("private copy skipped", "copia privada ignorada"));
             None
         }
         Ok(copied) => {
             let is_image = matches!(copied, Copied::Image(_));
-            let error = store(dir, copied).err().map(|e| format!("No pude guardar la última copia: {e}"));
+            let error = store(dir, copied)
+                .err()
+                .map(|e| format!("{}: {e}", tr("Could not save the last copy", "No pude guardar la última copia")));
             if let Some(error) = &error {
                 eprintln!("clipo: {error}");
             }
@@ -45,7 +48,7 @@ fn store(dir: &Path, copied: Copied) -> io::Result<()> {
     match copied {
         Copied::Text(text) if text.trim().is_empty() => return Ok(()),
         Copied::Text(text) if text.len() > MAX_BYTES => {
-            return Err(io::Error::other(format!("ocupa {} bytes y el máximo es {MAX_BYTES}", text.len())));
+            return Err(io::Error::other(format!("{} bytes > {MAX_BYTES}", text.len())));
         }
         Copied::Text(text) => history::add_text(dir, &text)?,
         Copied::Image(image) => {

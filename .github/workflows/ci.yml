@@ -34,7 +34,7 @@ jobs:
             grep -rq Buscar ~/.local/share/clipo/*.txt
             clipo stop
             sleep 1
-            clipo status | grep parado'
+            clipo status | grep stopped'
       - if: runner.os == 'Windows'
         shell: powershell
         run: |
@@ -59,5 +59,5 @@ jobs:
           grep -rqx 'hola desde CI' ~/Library/Application\ Support/clipo
           clipo stop
           sleep 1
-          clipo status | grep parado
+          clipo status | grep stopped
           ./uninstall.sh

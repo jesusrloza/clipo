@@ -11,7 +11,7 @@
 passwords in your system keychain and turns links into QR codes. One small Rust app for Linux, Windows and macOS, with no
 account, no cloud and no telemetry.
 
-![clipo window with the list of recent copies and a covered password](assets/captura.png)
+![clipo window with the list of recent copies and a covered password](assets/screenshot.png)
 
 ## Why clipo
 
@@ -47,9 +47,9 @@ If you know Ditto or CopyQ, you already know the idea.
 - **Secrets from other apps are skipped.** clipo does not record what a password manager marks as secret, and marks its own
   passwords the same way.
 - **The rest of the history is not encrypted.** It is stored in your home folder, readable only by your user. Set how many
-  copies to keep and for how long in the settings.
+  copies to keep and for how long in the settings, or press `Ctrl+Shift+Delete` to delete everything you have not saved.
 
-The interface is in Spanish. The user guide explains the main labels in English.
+The interface is in English or Spanish. Change it in Settings (`Ctrl+,`).
 
 ## User guide
 
@@ -100,6 +100,7 @@ The guide has the exact commands for each system.
 | `Ctrl+Q` | Make a QR code from the selected link |
 | `Ctrl+T` | Copy the text of the selected image |
 | `Tab` | Switch between all, saved, passwords and images |
+| `Ctrl+Shift+Delete` | Clear the history, except saved copies and passwords |
 | `Ctrl+,` | Settings |
 
 To open and close the window with a shortcut, bind `clipo toggle` in your desktop settings on Linux, or set the keys in

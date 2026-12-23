@@ -6,7 +6,7 @@ if [[ "$(uname)" == Darwin ]]; then
   "$HOME/.cargo/bin/clipo" stop || true
   rm -f "$HOME/Library/LaunchAgents/lab.clipo.plist"
   cargo uninstall --root "$HOME/.cargo" clipo || true
-  echo "clipo desinstalado. Tu historial y tus ajustes siguen aquí; para borrarlos también:"
+  echo "clipo is uninstalled. Your history and settings are still here; to delete them too:"
   echo "  rm -r \"$HOME/Library/Application Support/clipo\""
   exit
 fi
@@ -16,5 +16,5 @@ rm -f "$HOME/.config/systemd/user/clipo.service" "$data/applications/clipo.deskt
 rm -f "$data/icons/hicolor/scalable/apps/clipo.svg"
 systemctl --user daemon-reload
 cargo uninstall --root "$HOME/.cargo" clipo || true
-echo "clipo desinstalado. Tu historial sigue en $data/clipo; para borrarlo también:"
+echo "clipo is uninstalled. Your history is still in $data/clipo; to delete it too:"
 echo "  rm -r \"$data/clipo\" \"${XDG_CONFIG_HOME:-$HOME/.config}/clipo\""

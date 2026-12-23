@@ -1,5 +1,6 @@
 //! El icono junto al reloj de Windows o en la barra de menús de macOS, y los atajos globales. Los dos sistemas exigen que
 //! vivan en el hilo principal, así que quien vigila el portapapeles les avisa con `Event`.
+use crate::lang::tr;
 use crate::{config, history, shortcuts};
 use global_hotkey::hotkey::HotKey;
 use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
@@ -19,7 +20,7 @@ use winit::window::WindowId;
 pub enum Event {
     /// Hay una copia nueva; con el error, si no se pudo guardar.
     Copied(Option<String>),
-    /// Los atajos de la configuración han cambiado.
+    /// Han cambiado los atajos o el idioma en la configuración.
     Shortcuts(String),
     Open,
     Toggle,
@@ -36,7 +37,7 @@ struct App {
     error: Option<Box<dyn Error>>,
 }
 
-/// Pone el icono y atiende hasta que se elige «Dejar de vigilar». `watch` vigila el portapapeles en otro hilo.
+/// Pone el icono y atiende hasta que se elige «Stop watching». `watch` vigila el portapapeles en otro hilo.
 pub fn run(history: &Path, watch: impl FnOnce(EventLoopProxy<Event>) + Send + 'static) -> Result<(), Box<dyn Error>> {
     let mut builder = EventLoop::with_user_event();
     #[cfg(target_os = "macos")]
@@ -84,14 +85,14 @@ pub fn run(history: &Path, watch: impl FnOnce(EventLoopProxy<Event>) + Send + 's
 
 /// La ventana, que es otro proceso, los cambia en la configuración: se mira cada segundo.
 fn watch_shortcuts(events: EventLoopProxy<Event>) {
-    let mut last = String::new();
+    let mut last = (String::new(), false);
     loop {
         // Si no se puede leer, siguen los que había; la ventana ya avisa del error.
         if let Ok(config) = config::load()
-            && config.shortcuts != last
+            && (&config.shortcuts, config.spanish) != (&last.0, last.1)
         {
-            last = config.shortcuts;
-            if events.send_event(Event::Shortcuts(last.clone())).is_err() {
+            last = (config.shortcuts, config.spanish);
+            if events.send_event(Event::Shortcuts(last.0.clone())).is_err() {
                 return;
             }
         }
@@ -109,7 +110,8 @@ impl App {
         let picture = image::load_from_memory(picture)?.into_rgba8();
         let (width, height) = picture.dimensions();
         let icon = Icon::from_rgba(picture.into_raw(), width, height)?;
-        let builder = TrayIconBuilder::new().with_tooltip("clipo: vigilando el portapapeles");
+        let builder =
+            TrayIconBuilder::new().with_tooltip(tr("clipo: watching the clipboard", "clipo: vigilando el portapapeles"));
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(icon); // macOS lo recolorea según la barra
         #[cfg(windows)]
@@ -123,9 +125,9 @@ impl App {
         let Some(tray) = &self.tray else { return Ok(()) };
         let menu = Menu::new();
         let count = match history::count(&self.history) {
-            Ok(1) => "Vigilando · 1 copia".into(),
-            Ok(count) => format!("Vigilando · {count} copias"),
-            Err(e) => format!("No pude leer el historial: {e}"),
+            Ok(1) => tr("Watching · 1 copy", "Vigilando · 1 copia").into(),
+            Ok(count) => format!("{} · {count} {}", tr("Watching", "Vigilando"), tr("copies", "copias")),
+            Err(e) => format!("{}: {e}", tr("Could not read the history", "No pude leer el historial")),
         };
         menu.append(&MenuItem::new(count, false, None))?;
         for error in self.copy_error.iter().chain(&self.shortcut_error) {
@@ -150,7 +152,10 @@ impl App {
                 for shortcut in wanted {
                     match hotkeys.register(shortcut) {
                         Ok(()) => self.registered.push(shortcut),
-                        Err(e) => self.shortcut_error = Some(format!("No pude poner el atajo {shortcut}: {e}")),
+                        Err(e) => {
+                            self.shortcut_error =
+                                Some(format!("{} {shortcut}: {e}", tr("Could not set the shortcut", "No pude poner el atajo")))
+                        }
                     }
                 }
             }
@@ -162,7 +167,7 @@ impl App {
         match env::current_exe().and_then(|exe| Command::new(exe).args(args).spawn()) {
             // Se espera aparte para no dejar un zombi.
             Ok(mut window) => drop(thread::spawn(move || window.wait())),
-            Err(e) => self.copy_error = Some(format!("No pude abrir la ventana: {e}")),
+            Err(e) => self.copy_error = Some(format!("{}: {e}", tr("Could not open the window", "No pude abrir la ventana"))),
         }
     }
 }
@@ -186,7 +191,7 @@ impl ApplicationHandler<Event> for App {
             Event::Quit => return events.exit(),
         }
         if let Err(e) = self.refresh() {
-            eprintln!("clipo: no pude actualizar el menú: {e}");
+            eprintln!("clipo: {}: {e}", tr("could not update the menu", "no pude actualizar el menú"));
         }
     }
 

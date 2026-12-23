@@ -1,5 +1,6 @@
 use crate::config::{self, Config};
 use crate::history::{self, Clip, Content, Label, Login};
+use crate::lang::tr;
 use crate::theme::{
     self, ACCENT, ACCENT_SOFT, BACKGROUND, BORDER, CHIP, MUTED, SURFACE, TEXT, icon_button, icons, primary_button,
 };
@@ -94,23 +95,31 @@ enum Tab {
     Passwords,
 }
 
-const TABS: [(Tab, Icon, &str); 4] = [
-    (Tab::All, Icon::History, "Todo"),
-    (Tab::Saved, Icon::Bookmark, "Guardados"),
-    (Tab::Passwords, Icon::KeyRound, "Contraseñas"),
-    (Tab::Images, Icon::Image, "Imágenes"),
+const TABS: [(Tab, Icon, &str, &str); 4] = [
+    (Tab::All, Icon::History, "All", "Todo"),
+    (Tab::Saved, Icon::Bookmark, "Saved", "Guardados"),
+    (Tab::Passwords, Icon::KeyRound, "Passwords", "Contraseñas"),
+    (Tab::Images, Icon::Image, "Images", "Imágenes"),
 ];
 
 /// Lo que ocupa el lado derecho.
 enum Pane {
     Preview,
-    Label { path: PathBuf, icon: Icon, alias: String, hidden: bool, saved: bool },
+    Label {
+        path: PathBuf,
+        icon: Icon,
+        alias: String,
+        hidden: bool,
+        saved: bool,
+    },
     Password(PasswordForm),
     Qr(QrForm),
     Settings(Config),
+    /// Confirmar que se borra todo lo no guardado; con cuántas copias son.
+    Clear(usize),
 }
 
-const SAMPLE_LINK: &str = "https://ejemplo.com";
+const SAMPLE_LINK: &str = "https://example.com";
 const PROFILE_NAME: &str = "qr-profile-name";
 
 struct QrForm {
@@ -169,6 +178,7 @@ enum Action {
     Reveal,
     Submit,
     Unkeep,
+    Clear,
     Settings,
     Back,
     Tab(Tab),
@@ -361,19 +371,24 @@ fn one_line(text: &str) -> String {
 
 fn age(copied: SystemTime) -> String {
     match copied.elapsed().unwrap_or_default().as_secs() / 60 {
-        0 => "ahora".into(),
-        m @ 1..60 => format!("hace {m} min"),
-        m @ 60..1440 => format!("hace {} h", m / 60),
-        m => format!("hace {} d", m / 1440),
+        0 => tr("now", "ahora").into(),
+        m => {
+            let time = match m {
+                1..60 => format!("{m} min"),
+                60..1440 => format!("{} h", m / 60),
+                _ => format!("{} d", m / 1440),
+            };
+            format!("{}{time}{}", tr("", "hace "), tr(" ago", ""))
+        }
     }
 }
 
 fn describe(content: &Content) -> (Icon, &'static str) {
     match content {
         Content::Text(text) => kind::of(text),
-        Content::Image(None) => (Icon::Image, "Imagen"),
-        Content::Image(Some(_)) => (Icon::QrCode, "Código QR"),
-        Content::Password(_) => (Icon::KeyRound, "Contraseña"),
+        Content::Image(None) => (Icon::Image, tr("Image", "Imagen")),
+        Content::Image(Some(_)) => (Icon::QrCode, tr("QR code", "Código QR")),
+        Content::Password(_) => (Icon::KeyRound, tr("Password", "Contraseña")),
     }
 }
 
@@ -395,7 +410,7 @@ impl Clip {
     /// El enlace que contiene, sea texto o QR.
     fn link(&self) -> Option<&str> {
         match &self.content {
-            Content::Text(text) if kind::of(text).1 == "Enlace" && !self.hidden() => Some(text.trim()),
+            Content::Text(text) if kind::is_link(text) && !self.hidden() => Some(text.trim()),
             Content::Image(link) => link.as_deref(),
             _ => None,
         }
@@ -434,10 +449,10 @@ impl Clip {
             (Some(label), _) if !label.alias.is_empty() => (label.alias.clone(), true),
             (_, Content::Password(login)) => {
                 let known = [&login.url, &login.user, &login.email].into_iter().find(|field| !field.is_empty());
-                (known.cloned().unwrap_or("Contraseña".into()), true)
+                (known.cloned().unwrap_or(tr("Password", "Contraseña").into()), true)
             }
             _ if self.hidden() => ("••••••••".into(), true),
-            (_, Content::Image(None)) => ("Imagen".into(), true),
+            (_, Content::Image(None)) => (tr("Image", "Imagen").into(), true),
             (_, Content::Image(Some(link))) => (short_link(link).into(), true),
             (_, Content::Text(text)) => (one_line(text), false),
         }
@@ -464,10 +479,9 @@ impl PasswordForm {
 impl QrForm {
     fn use_logo(&mut self, path: &Path) -> io::Result<()> {
         // La configuración guarda la ruta en una línea.
-        let path = path
-            .to_str()
-            .filter(|path| !path.contains('\n'))
-            .ok_or_else(|| io::Error::other("la ruta del logotipo tiene caracteres no válidos"))?;
+        let path = path.to_str().filter(|path| !path.contains('\n')).ok_or_else(|| {
+            io::Error::other(tr("the logo path has invalid characters", "la ruta del logotipo tiene caracteres no válidos"))
+        })?;
         self.logo = Some(qr::load_logo(path)?);
         self.style.logo_file = path.into();
         self.sample = None;
@@ -518,7 +532,9 @@ impl Window {
                 history::trim(&dir, &config)?;
                 (config, None)
             }
-            Err(e) => (Config::default(), Some(format!("No pude leer los ajustes: {e}"))),
+            Err(e) => {
+                (Config::default(), Some(format!("{}: {e}", tr("Could not read the settings", "No pude leer los ajustes"))))
+            }
         };
         theme::set_style(ctx);
         message = message.or(theme::set_fonts(ctx, &config.font));
@@ -546,7 +562,8 @@ impl Window {
         window.reload(ctx, None)?;
         // Sin daemon no se guardaría nada nuevo, y desde la ventana no se notaría.
         if let Err(e) = service::start() {
-            window.message = Some(format!("clipo no está vigilando el portapapeles: {e}"));
+            window.message =
+                Some(format!("{}: {e}", tr("clipo is not watching the clipboard", "clipo no está vigilando el portapapeles")));
         }
         Ok(window)
     }
@@ -620,6 +637,10 @@ impl Window {
             Some(Action::Back)
         } else if key(Modifiers::NONE, Key::Enter) {
             Some(Action::Copy)
+        } else if key(Modifiers::CTRL | Modifiers::SHIFT, Key::Delete)
+            || cfg!(target_os = "macos") && key(Modifiers::CTRL | Modifiers::SHIFT, Key::Backspace)
+        {
+            Some(Action::Clear)
         } else if key(Modifiers::SHIFT, Key::Delete) || cfg!(target_os = "macos") && key(Modifiers::SHIFT, Key::Backspace) {
             Some(Action::Delete)
         } else if key(Modifiers::CTRL, Key::S) {
@@ -651,8 +672,10 @@ impl Window {
 
     fn apply(&mut self, ctx: &egui::Context, action: Action) -> io::Result<()> {
         self.message = None;
-        if matches!(action, Action::EditLabel | Action::EditPassword | Action::EditQr | Action::QrProfiles | Action::Settings)
-            || matches!((action, &self.pane), (Action::Generate, Pane::Preview))
+        if matches!(
+            action,
+            Action::EditLabel | Action::EditPassword | Action::EditQr | Action::QrProfiles | Action::Settings | Action::Clear
+        ) || matches!((action, &self.pane), (Action::Generate, Pane::Preview))
         {
             // El buscador suelta el foco; si no, se quedaría con lo que se escriba en el formulario.
             ctx.memory_mut(|m| m.focused().inspect(|&id| m.surrender_focus(id)));
@@ -737,7 +760,9 @@ impl Window {
                     // En otro hilo, para que la ventana siga viva mientras se elige.
                     std::thread::spawn(move || {
                         let images = ["png", "jpg", "jpeg", "webp"];
-                        let dialog = rfd::FileDialog::new().set_title("Logotipo para el QR").add_filter("Imágenes", &images);
+                        let dialog = rfd::FileDialog::new()
+                            .set_title(tr("Logo for the QR code", "Logotipo para el QR"))
+                            .add_filter(tr("Images", "Imágenes"), &images);
                         if let Some(path) = dialog.pick_file() {
                             let _ = sender.send(path); // solo falla si ya se cerró el formulario
                             ctx.request_repaint();
@@ -750,7 +775,7 @@ impl Window {
                     // `|` separa los campos en la configuración.
                     let name = form.profile.replace('|', " ").trim().to_string();
                     if name.is_empty() {
-                        return Err(io::Error::other("ponle un nombre al perfil"));
+                        return Err(io::Error::other(tr("give the profile a name", "ponle un nombre al perfil")));
                     }
                     let mut config = config::load()?;
                     let position = config.qr_profiles.iter().position(|p| p.name == name);
@@ -779,7 +804,10 @@ impl Window {
             }
             Action::Delete => match self.current() {
                 Some(clip) if clip.label.is_some() => {
-                    self.message = Some("Está guardada: ábrela con Ctrl+S para quitarla.".into());
+                    self.message = Some(
+                        tr("It is saved: open it with Ctrl+S to remove it.", "Está guardada: ábrela con Ctrl+S para quitarla.")
+                            .into(),
+                    );
                 }
                 Some(clip) => {
                     history::remove(&clip.path)?;
@@ -812,7 +840,7 @@ impl Window {
                     }
                     Pane::Password(form) => {
                         if form.password.is_empty() {
-                            return Err(io::Error::other("falta la contraseña"));
+                            return Err(io::Error::other(tr("the password is missing", "falta la contraseña")));
                         }
                         let id = form.id.clone().unwrap_or_else(history::new_password_id);
                         let label = Label { icon: form.icon.to_string(), alias: form.alias.clone(), hidden: true };
@@ -839,6 +867,11 @@ impl Window {
                         self.message = theme::set_fonts(ctx, &config.font);
                         self.config = config.clone();
                     }
+                    Pane::Clear(_) => {
+                        let count = history::clear(&self.dir)?;
+                        self.reload(ctx, None)?;
+                        self.message = Some(format!("{}: {count}", tr("Copies deleted", "Copias borradas")));
+                    }
                     Pane::Preview => {}
                 }
                 self.pane = Pane::Preview;
@@ -850,6 +883,16 @@ impl Window {
                     self.reload(ctx, name)?;
                 }
                 self.pane = Pane::Preview;
+            }
+            Action::Clear => {
+                self.reload(ctx, None)?;
+                match self.clips.iter().filter(|clip| clip.label.is_none()).count() {
+                    0 => {
+                        self.message =
+                            Some(tr("Nothing to clear: everything is saved.", "Nada que limpiar: todo está guardado.").into())
+                    }
+                    count => self.pane = Pane::Clear(count),
+                }
             }
             Action::Settings => self.pane = Pane::Settings(self.config.clone()),
             Action::Back => match self.pane {
@@ -868,7 +911,8 @@ impl Window {
 
     /// Formulario para la copia seleccionada. Conserva lo ya escrito en el de guardar, si estaba abierto.
     fn password_form(&self) -> io::Result<PasswordForm> {
-        let clip = self.current().ok_or_else(|| io::Error::other("no hay ninguna copia seleccionada"))?;
+        let clip =
+            self.current().ok_or_else(|| io::Error::other(tr("no copy is selected", "no hay ninguna copia seleccionada")))?;
         let mut form = PasswordForm::new();
         form.source = Some(clip.path.clone());
         if let Some(label) = &clip.label {
@@ -877,7 +921,9 @@ impl Window {
         }
         match &clip.content {
             Content::Text(text) => form.password = text.trim_end_matches(['\n', '\r']).into(),
-            Content::Image(_) => return Err(io::Error::other("una imagen no puede ser una contraseña")),
+            Content::Image(_) => {
+                return Err(io::Error::other(tr("an image cannot be a password", "una imagen no puede ser una contraseña")));
+            }
             Content::Password(login) => {
                 form.id = Some(clip.id());
                 form.login = login.clone();
@@ -885,7 +931,10 @@ impl Window {
             }
         }
         if form.password.contains('\n') {
-            return Err(io::Error::other("una contraseña no puede tener varias líneas"));
+            return Err(io::Error::other(tr(
+                "a password cannot have several lines",
+                "una contraseña no puede tener varias líneas",
+            )));
         }
         if let Pane::Label { alias, icon, saved, .. } = &self.pane {
             form.alias = alias.clone();
@@ -900,9 +949,9 @@ impl Window {
         let mut action = None;
         ui.horizontal(|ui| {
             ui.label(RichText::new(Icon::Search.unicode()).font(icons(20.0)).color(ACCENT));
-            let hint = RichText::new("Buscar en lo copiado…").color(MUTED).size(20.0);
+            let hint = RichText::new(tr("Search what you copied…", "Buscar en lo copiado…")).color(MUTED).size(20.0);
             let edit = TextEdit::singleline(&mut self.query).hint_text(hint).font(FontId::proportional(20.0));
-            let search = ui.add(edit.frame(Frame::NONE).desired_width(ui.available_width() - 88.0));
+            let search = ui.add(edit.frame(Frame::NONE).desired_width(ui.available_width() - 132.0));
             if matches!(self.pane, Pane::Preview) {
                 search.request_focus();
             }
@@ -911,16 +960,26 @@ impl Window {
                 self.pane = Pane::Preview;
                 self.filter();
             }
-            if icon_button(ui, Icon::Settings, "Ajustes (Ctrl+,)").clicked() {
+            if icon_button(ui, Icon::Settings, tr("Settings (Ctrl+,)", "Ajustes (Ctrl+,)")).clicked() {
                 action = Some(Action::Settings);
             }
-            if icon_button(ui, Icon::QrCode, "Perfiles de QR").clicked() {
+            if icon_button(ui, Icon::QrCode, tr("QR profiles", "Perfiles de QR")).clicked() {
                 action = Some(Action::QrProfiles);
+            }
+            if icon_button(
+                ui,
+                Icon::BrushCleaning,
+                tr("Clear history (Ctrl+Shift+Del)", "Limpiar el historial (Ctrl+Mayús+Supr)"),
+            )
+            .clicked()
+            {
+                action = Some(Action::Clear);
             }
         });
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            for (tab, icon, name) in TABS {
+            for (tab, icon, english, spanish) in TABS {
+                let name = tr(english, spanish);
                 let active = tab == self.tab;
                 let count = self.clips.iter().filter(|c| matches(c, tab, "")).count();
                 let color = if active { ACCENT } else { MUTED };
@@ -942,11 +1001,23 @@ impl Window {
     fn list(&self, ui: &mut egui::Ui, scroll: bool) -> Option<Action> {
         if self.visible.is_empty() {
             let text = match (self.clips.is_empty(), self.query.is_empty(), self.tab) {
-                (true, ..) => "Aún no hay copias.\nCopia algo y aparecerá aquí.",
-                (_, true, Tab::Saved) => "Marca una copia con Ctrl+S\ny se quedará aquí para siempre.",
-                (_, true, Tab::Passwords) => "Aún no hay contraseñas.\nMarca una copia con Ctrl+P\no genera una con Ctrl+G.",
-                (_, true, Tab::Images) => "Aún no hay imágenes.\nCopia una captura y aparecerá aquí.",
-                _ => "Sin resultados.",
+                (true, ..) => tr(
+                    "No copies yet.\nCopy something and it will show up here.",
+                    "Aún no hay copias.\nCopia algo y aparecerá aquí.",
+                ),
+                (_, true, Tab::Saved) => tr(
+                    "Mark a copy with Ctrl+S\nand it will stay here for good.",
+                    "Marca una copia con Ctrl+S\ny se quedará aquí para siempre.",
+                ),
+                (_, true, Tab::Passwords) => tr(
+                    "No passwords yet.\nMark a copy with Ctrl+P\nor generate one with Ctrl+G.",
+                    "Aún no hay contraseñas.\nMarca una copia con Ctrl+P\no genera una con Ctrl+G.",
+                ),
+                (_, true, Tab::Images) => tr(
+                    "No images yet.\nCopy a screenshot and it will show up here.",
+                    "Aún no hay imágenes.\nCopia una captura y aparecerá aquí.",
+                ),
+                _ => tr("No results.", "Sin resultados."),
             };
             ui.add_space(60.0);
             ui.vertical_centered(|ui| ui.label(RichText::new(text).color(MUTED)));
@@ -1018,11 +1089,12 @@ impl Window {
             },
             Content::Password(login) => {
                 let user = if login.user.is_empty() { &login.email } else { &login.user };
-                if user.is_empty() { "Contraseña".into() } else { format!("Contraseña · {user}") }
+                let name = describe(&clip.content).1;
+                if user.is_empty() { name.into() } else { format!("{name} · {user}") }
             }
             Content::Text(text) => match text.lines().count() {
                 0 | 1 => describe(&clip.content).1.into(),
-                lines => format!("{} · {lines} líneas", describe(&clip.content).1),
+                lines => format!("{} · {lines} {}", describe(&clip.content).1, tr("lines", "líneas")),
             },
         };
         let text = Rect::from_min_max(pos2(chip.right() + 11.0, rect.top() + 7.0), rect.max - vec2(10.0, 7.0));
@@ -1050,22 +1122,31 @@ impl Window {
         let mut action = None;
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if icon_button(ui, Icon::Trash2, "Borrar (Mayús+Supr)").clicked() {
+                if icon_button(ui, Icon::Trash2, tr("Delete (Shift+Del)", "Borrar (Mayús+Supr)")).clicked() {
                     action = Some(Action::Delete);
                 }
-                let save = if clip.label.is_some() { "Editar (Ctrl+S)" } else { "Guardar (Ctrl+S)" };
+                let save = if clip.label.is_some() {
+                    tr("Edit (Ctrl+S)", "Editar (Ctrl+S)")
+                } else {
+                    tr("Save (Ctrl+S)", "Guardar (Ctrl+S)")
+                };
                 if icon_button(ui, Icon::Bookmark, save).clicked() {
                     action = Some(Action::EditLabel);
                 }
-                if icon_button(ui, Icon::Copy, "Copiar (Enter)").clicked() {
+                if icon_button(ui, Icon::Copy, tr("Copy (Enter)", "Copiar (Enter)")).clicked() {
                     action = Some(Action::Copy);
                 }
-                if clip.link().is_some() && icon_button(ui, Icon::QrCode, "Crear un QR (Ctrl+Q)").clicked() {
+                if clip.link().is_some()
+                    && icon_button(ui, Icon::QrCode, tr("Make a QR code (Ctrl+Q)", "Crear un QR (Ctrl+Q)")).clicked()
+                {
                     action = Some(Action::EditQr);
                 }
                 if hidden {
-                    let (icon, name) =
-                        if self.revealed { (Icon::EyeOff, "Ocultar (Ctrl+H)") } else { (Icon::Eye, "Mostrar (Ctrl+H)") };
+                    let (icon, name) = if self.revealed {
+                        (Icon::EyeOff, tr("Hide (Ctrl+H)", "Ocultar (Ctrl+H)"))
+                    } else {
+                        (Icon::Eye, tr("Show (Ctrl+H)", "Mostrar (Ctrl+H)"))
+                    };
                     if icon_button(ui, icon, name).clicked() {
                         action = Some(Action::Reveal);
                     }
@@ -1080,7 +1161,7 @@ impl Window {
         ui.add_space(8.0);
         ScrollArea::vertical().id_salt(&clip.path).auto_shrink(false).show(ui, |ui| {
             if let Content::Password(login) = &clip.content {
-                ui.label(RichText::new("Contraseña").color(MUTED).size(13.0));
+                ui.label(RichText::new(tr("Password", "Contraseña")).color(MUTED).size(13.0));
                 match &self.password {
                     Some(password) => {
                         ui.add(egui::Label::new(RichText::new(password).font(FontId::monospace(17.0))).wrap());
@@ -1088,8 +1169,8 @@ impl Window {
                     None => theme::blurred_password(ui),
                 }
                 for (field, name, value) in [
-                    (Field::User, "Usuario", &login.user),
-                    (Field::Email, "Correo", &login.email),
+                    (Field::User, tr("User", "Usuario"), &login.user),
+                    (Field::Email, tr("Email", "Correo"), &login.email),
                     (Field::Url, "URL", &login.url),
                 ] {
                     if value.is_empty() {
@@ -1098,7 +1179,7 @@ impl Window {
                     ui.add_space(8.0);
                     ui.label(RichText::new(name).color(MUTED).size(13.0));
                     ui.horizontal(|ui| {
-                        if icon_button(ui, Icon::Copy, &format!("Copiar {name}")).clicked() {
+                        if icon_button(ui, Icon::Copy, &format!("{} {name}", tr("Copy", "Copiar"))).clicked() {
                             action = Some(Action::CopyField(field));
                         }
                         ui.add(egui::Label::new(RichText::new(value).size(15.5)).truncate());
@@ -1126,18 +1207,29 @@ impl Window {
                     if let Some(text) = clip.shown_text() {
                         ui.add_space(8.0);
                         ui.horizontal(|ui| {
-                            if icon_button(ui, Icon::Copy, "Copiar el texto (Ctrl+T)").clicked() {
+                            if icon_button(ui, Icon::Copy, tr("Copy the text (Ctrl+T)", "Copiar el texto (Ctrl+T)")).clicked() {
                                 action = Some(Action::CopyImageText);
                             }
-                            ui.label(RichText::new("Texto de la imagen").color(MUTED).size(13.0));
+                            ui.label(RichText::new(tr("Text in the image", "Texto de la imagen")).color(MUTED).size(13.0));
                         });
                         ui.add(egui::Label::new(RichText::new(text).font(FontId::monospace(13.0))).wrap());
                     } else if clip.image_text.is_some() {
                         ui.add_space(8.0);
-                        ui.label(RichText::new("No se encontró texto en la imagen.").color(MUTED).size(13.0));
+                        ui.label(
+                            RichText::new(tr("No text found in the image.", "No se encontró texto en la imagen."))
+                                .color(MUTED)
+                                .size(13.0),
+                        );
                     } else if link.is_none() && clip.image_text.is_none() && !ocr::available() {
                         ui.add_space(8.0);
-                        let hint = format!("Para buscar y copiar el texto de las imágenes, instala Tesseract:\n{}", ocr::INSTALL);
+                        let hint = format!(
+                            "{}:\n{}",
+                            tr(
+                                "To search and copy the text in images, install Tesseract",
+                                "Para buscar y copiar el texto de las imágenes, instala Tesseract"
+                            ),
+                            ocr::INSTALL
+                        );
                         ui.label(RichText::new(hint).color(MUTED).size(13.0));
                     }
                 }
@@ -1151,7 +1243,13 @@ impl Window {
                     let cut = start.len() < text.len();
                     ui.add(egui::Label::new(RichText::new(start).font(FontId::monospace(13.5))).wrap());
                     if cut {
-                        ui.label(RichText::new("Vista previa recortada; al copiar va el texto completo.").color(MUTED));
+                        ui.label(
+                            RichText::new(tr(
+                                "Preview cut short; copying takes the whole text.",
+                                "Vista previa recortada; al copiar va el texto completo.",
+                            ))
+                            .color(MUTED),
+                        );
                     }
                 }
             }
@@ -1172,15 +1270,20 @@ impl Window {
         match &mut self.pane {
             Pane::Preview => return None,
             Pane::Label { icon, alias, hidden, saved, .. } => {
-                heading(ui, *icon, if *saved { "Copia guardada" } else { "Guardar esta copia" });
-                let label = field(ui, "Alias (opcional)");
-                let edit = TextEdit::singleline(alias).hint_text("Prompt de revisión, clave de pruebas…");
+                heading(
+                    ui,
+                    *icon,
+                    if *saved { tr("Saved copy", "Copia guardada") } else { tr("Save this copy", "Guardar esta copia") },
+                );
+                let label = field(ui, tr("Alias (optional)", "Alias (opcional)"));
+                let edit = TextEdit::singleline(alias)
+                    .hint_text(tr("Review prompt, test key…", "Prompt de revisión, clave de pruebas…"));
                 let edit = ui.add(edit.margin(Margin::symmetric(10, 8)).desired_width(f32::INFINITY)).labelled_by(label.id);
                 if ui.memory(|m| m.focused().is_none()) {
                     edit.request_focus();
                 }
                 ui.add_space(10.0);
-                field(ui, "Icono");
+                field(ui, tr("Icon", "Icono"));
                 ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                     for option in ICONS {
@@ -1195,23 +1298,37 @@ impl Window {
                     }
                 });
                 ui.add_space(10.0);
-                ui.add(Checkbox::new(hidden, "Ocultar el contenido en pantalla"));
-                field(ui, "Solo lo tapa a la vista: en el disco sigue sin cifrar. Para cifrarla, usa Ctrl+P.");
+                ui.add(Checkbox::new(hidden, tr("Hide the content on screen", "Ocultar el contenido en pantalla")));
+                field(
+                    ui,
+                    tr(
+                        "This only covers it on screen: on disk it stays unencrypted. To encrypt it, use Ctrl+P.",
+                        "Solo lo tapa a la vista: en el disco sigue sin cifrar. Para cifrarla, usa Ctrl+P.",
+                    ),
+                );
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if primary_button(ui, "Guardar").clicked() {
+                    if primary_button(ui, tr("Save", "Guardar")).clicked() {
                         action = Some(Action::Submit);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(tr("Cancel", "Cancelar")).clicked() {
                         action = Some(Action::Back);
                     }
-                    if *saved && ui.button("Quitar de guardados").clicked() {
+                    if *saved && ui.button(tr("Remove from saved", "Quitar de guardados")).clicked() {
                         action = Some(Action::Unkeep);
                     }
                 });
             }
             Pane::Password(form) => {
-                heading(ui, form.icon, if form.id.is_some() { "Contraseña guardada" } else { "Guardar como contraseña" });
+                heading(
+                    ui,
+                    form.icon,
+                    if form.id.is_some() {
+                        tr("Saved password", "Contraseña guardada")
+                    } else {
+                        tr("Save as a password", "Guardar como contraseña")
+                    },
+                );
                 let text_field = |ui: &mut egui::Ui, name: &str, value: &mut String, hint: &str| {
                     let label = field(ui, name);
                     let edit = TextEdit::singleline(value).hint_text(hint).margin(Margin::symmetric(10, 7));
@@ -1219,43 +1336,54 @@ impl Window {
                     ui.add_space(4.0);
                     edit
                 };
-                let first = text_field(ui, "Nombre", &mut form.alias, "Panel de pruebas");
+                let first = text_field(ui, tr("Name", "Nombre"), &mut form.alias, tr("Test dashboard", "Panel de pruebas"));
                 if ui.memory(|m| m.focused().is_none()) {
                     first.request_focus();
                 }
                 ui.columns(2, |columns| {
-                    text_field(&mut columns[0], "Usuario", &mut form.login.user, "");
-                    text_field(&mut columns[1], "Correo", &mut form.login.email, "");
+                    text_field(&mut columns[0], tr("User", "Usuario"), &mut form.login.user, "");
+                    text_field(&mut columns[1], tr("Email", "Correo"), &mut form.login.email, "");
                 });
                 text_field(ui, "URL", &mut form.login.url, "https://");
-                let label = field(ui, "Contraseña");
+                let label = field(ui, tr("Password", "Contraseña"));
                 ui.horizontal(|ui| {
                     let edit = TextEdit::singleline(&mut form.password).password(!form.show).margin(Margin::symmetric(10, 7));
                     ui.add(edit.desired_width(ui.available_width() - 42.0)).labelled_by(label.id);
-                    let (icon, name) = if form.show { (Icon::EyeOff, "Ocultar") } else { (Icon::Eye, "Mostrar") };
+                    let (icon, name) =
+                        if form.show { (Icon::EyeOff, tr("Hide", "Ocultar")) } else { (Icon::Eye, tr("Show", "Mostrar")) };
                     if icon_button(ui, icon, name).clicked() {
                         form.show = !form.show;
                     }
                 });
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Generar otra (Ctrl+G)").clicked() {
+                    if ui.button(tr("Generate another (Ctrl+G)", "Generar otra (Ctrl+G)")).clicked() {
                         action = Some(Action::Generate);
                     }
-                    ui.add(DragValue::new(&mut form.length).range(8..=64).suffix(" caracteres"));
-                    ui.add(Checkbox::new(&mut form.symbols, "Símbolos"));
+                    ui.add(DragValue::new(&mut form.length).range(8..=64).suffix(tr(" characters", " caracteres")));
+                    ui.add(Checkbox::new(&mut form.symbols, tr("Symbols", "Símbolos")));
                 });
                 ui.add_space(4.0);
-                field(ui, "Se guarda cifrada en el llavero del sistema. Lo demás queda sin cifrar.");
+                field(
+                    ui,
+                    tr(
+                        "It is stored encrypted in the system keychain. The rest stays unencrypted.",
+                        "Se guarda cifrada en el llavero del sistema. Lo demás queda sin cifrar.",
+                    ),
+                );
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if primary_button(ui, "Guardar").clicked() {
+                    if primary_button(ui, tr("Save", "Guardar")).clicked() {
                         action = Some(Action::Submit);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(tr("Cancel", "Cancelar")).clicked() {
                         action = Some(Action::Back);
                     }
-                    let delete = if form.confirm_delete { "¿Borrar para siempre?" } else { "Borrar" };
+                    let delete = if form.confirm_delete {
+                        tr("Delete for good?", "¿Borrar para siempre?")
+                    } else {
+                        tr("Delete", "Borrar")
+                    };
                     if form.id.is_some() && ui.button(delete).clicked() {
                         if form.confirm_delete {
                             action = Some(Action::DeletePassword);
@@ -1265,44 +1393,56 @@ impl Window {
                 });
             }
             Pane::Qr(form) => {
-                heading(ui, Icon::QrCode, if form.link.is_some() { "Código QR" } else { "Perfiles de QR" });
+                heading(
+                    ui,
+                    Icon::QrCode,
+                    if form.link.is_some() { tr("QR code", "Código QR") } else { tr("QR profiles", "Perfiles de QR") },
+                );
                 ui.horizontal(|ui| {
                     match form.sample(ui.ctx()) {
                         Ok(texture) => {
                             let size = vec2(156.0, 156.0);
-                            ui.add(egui::Image::new(texture).corner_radius(10).fit_to_exact_size(size).alt_text("Muestra del QR"))
+                            ui.add(
+                                egui::Image::new(texture)
+                                    .corner_radius(10)
+                                    .fit_to_exact_size(size)
+                                    .alt_text(tr("QR code sample", "Muestra del QR")),
+                            )
                         }
                         Err(e) => ui.label(RichText::new(e.to_string()).color(ui.visuals().warn_fg_color)),
                     };
                     ui.vertical(|ui| {
-                        field(ui, if form.link.is_some() { "Contiene" } else { "Muestra" });
+                        field(ui, if form.link.is_some() { tr("Contains", "Contiene") } else { tr("Sample", "Muestra") });
                         let link = form.link.as_deref().unwrap_or(SAMPLE_LINK);
                         ui.add(egui::Label::new(RichText::new(link).font(FontId::monospace(12.5))).truncate());
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            if ui.button("Elegir logotipo…").clicked() {
+                            if ui.button(tr("Choose a logo…", "Elegir logotipo…")).clicked() {
                                 action = Some(Action::PickLogo);
                             }
-                            if !form.style.logo_file.is_empty() && ui.button("Quitar").clicked() {
+                            if !form.style.logo_file.is_empty() && ui.button(tr("Remove", "Quitar")).clicked() {
                                 form.style.logo_file.clear();
                                 form.logo = None;
                             }
                         });
-                        let name = Path::new(&form.style.logo_file).file_name().unwrap_or("Sin logotipo".as_ref());
+                        let name = Path::new(&form.style.logo_file).file_name().unwrap_or(tr("No logo", "Sin logotipo").as_ref());
                         ui.add(egui::Label::new(RichText::new(name.to_string_lossy()).color(MUTED).size(12.5)).truncate());
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
-                            if form.link.is_some() && primary_button(ui, "Copiar QR").clicked() {
+                            if form.link.is_some() && primary_button(ui, tr("Copy QR", "Copiar QR")).clicked() {
                                 action = Some(Action::Submit);
                             }
-                            if ui.button(if form.link.is_some() { "Cancelar" } else { "Volver" }).clicked() {
+                            if ui
+                                .button(if form.link.is_some() { tr("Cancel", "Cancelar") } else { tr("Back", "Volver") })
+                                .clicked()
+                            {
                                 action = Some(Action::Back);
                             }
                         });
                     });
                 });
                 ui.add_space(8.0);
-                field(ui, "Perfil");
+                field(ui, tr("Profile", "Perfil"));
                 ui.horizontal_wrapped(|ui| {
                     let basic = qr::Profile { name: String::new(), style: qr::Style::default() };
                     for profile in std::iter::once(&basic).chain(&self.config.qr_profiles) {
@@ -1312,7 +1452,7 @@ impl Window {
                             text.append("   ", 0.0, egui::TextFormat { background, color: TEXT, ..Default::default() });
                         }
                         let format = egui::TextFormat { font_id: FontId::proportional(14.0), color: TEXT, ..Default::default() };
-                        text.append(if profile.name.is_empty() { "Negro" } else { &profile.name }, 7.0, format);
+                        text.append(if profile.name.is_empty() { tr("Black", "Negro") } else { &profile.name }, 7.0, format);
                         if choice(ui, text.into(), form.style == profile.style) {
                             form.profile = profile.name.clone();
                             self.message = form.use_style(profile.style.clone()).err().map(|e| e.to_string());
@@ -1320,21 +1460,21 @@ impl Window {
                     }
                 });
                 ui.add_space(6.0);
-                field(ui, "Forma");
+                field(ui, tr("Shape", "Forma"));
                 ui.horizontal(|ui| {
-                    for (key, name) in qr::SHAPES {
-                        if choice(ui, name.into(), form.style.shape == key) {
+                    for (key, english, spanish) in qr::SHAPES {
+                        if choice(ui, tr(english, spanish).into(), form.style.shape == key) {
                             form.style.shape = key.into();
                         }
                     }
                 });
                 ui.add_space(6.0);
-                field(ui, "Colores");
+                field(ui, tr("Colors", "Colores"));
                 egui::Grid::new("qr-colors").spacing(vec2(8.0, 6.0)).show(ui, |ui| {
-                    for (part, name) in qr::PARTS.iter().enumerate() {
+                    for (part, (english, spanish)) in qr::PARTS.into_iter().enumerate() {
                         let (color, hex) = (&mut form.style.colors[part], &mut form.hex[part]);
                         ui.color_edit_button_srgb(color);
-                        let label = ui.label(RichText::new(*name).size(13.0));
+                        let label = ui.label(RichText::new(tr(english, spanish)).size(13.0));
                         let id = Id::unique(("qr-hex", part));
                         if !ui.memory(|m| m.has_focus(id)) {
                             *hex = qr::hex(*color);
@@ -1351,57 +1491,114 @@ impl Window {
                     }
                 });
                 if !form.style.has_contrast() {
-                    let warning = "Poco contraste con el fondo: puede que no se lea.";
+                    let warning = tr(
+                        "Low contrast with the background: it may not scan.",
+                        "Poco contraste con el fondo: puede que no se lea.",
+                    );
                     ui.label(RichText::new(warning).color(ui.visuals().warn_fg_color).size(13.0));
                 }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let edit = TextEdit::singleline(&mut form.profile).id(Id::unique(PROFILE_NAME)).char_limit(30);
-                    let edit = edit.hint_text("Nombre del perfil").margin(Margin::symmetric(10, 6)).desired_width(150.0);
+                    let edit = edit
+                        .hint_text(tr("Profile name", "Nombre del perfil"))
+                        .margin(Margin::symmetric(10, 6))
+                        .desired_width(150.0);
                     ui.add(edit);
                     let exists = self.config.qr_profiles.iter().any(|p| p.name == form.profile.trim());
-                    if ui.button(if exists { "Actualizar" } else { "Guardar perfil" }).clicked() {
+                    if ui.button(if exists { tr("Update", "Actualizar") } else { tr("Save profile", "Guardar perfil") }).clicked()
+                    {
                         action = Some(Action::SaveProfile);
                     }
-                    if exists && ui.button("Borrar perfil").clicked() {
+                    if exists && ui.button(tr("Delete profile", "Borrar perfil")).clicked() {
                         action = Some(Action::DeleteProfile);
                     }
                 });
             }
+            Pane::Clear(count) => {
+                heading(ui, Icon::BrushCleaning, tr("Clear history", "Limpiar el historial"));
+                let copies = plural(*count, tr("copy", "copia"), tr("copies", "copias"));
+                ui.label(format!("{} {copies}.", tr("This will delete", "Se borrarán")));
+                ui.add_space(6.0);
+                field(
+                    ui,
+                    tr(
+                        "Saved copies and passwords stay. This cannot be undone.",
+                        "Lo guardado y las contraseñas se quedan. No se puede deshacer.",
+                    ),
+                );
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    if primary_button(ui, &format!("{} {copies}", tr("Delete", "Borrar"))).clicked() {
+                        action = Some(Action::Submit);
+                    }
+                    if ui.button(tr("Cancel", "Cancelar")).clicked() {
+                        action = Some(Action::Back);
+                    }
+                });
+            }
             Pane::Settings(config) => {
-                heading(ui, Icon::Settings, "Ajustes");
-                let label = field(ui, "Copias que se conservan");
+                heading(ui, Icon::Settings, tr("Settings", "Ajustes"));
+                field(ui, "Language / Idioma");
+                ui.horizontal(|ui| {
+                    for (spanish, name) in [(false, "English"), (true, "Español")] {
+                        if choice(ui, name.into(), config.spanish == spanish) {
+                            config.spanish = spanish;
+                        }
+                    }
+                });
+                ui.add_space(8.0);
+                let label = field(ui, tr("Copies to keep", "Copias que se conservan"));
                 ui.add(DragValue::new(&mut config.max_clips).range(10..=10_000)).labelled_by(label.id);
                 ui.add_space(8.0);
-                let label = field(ui, "Días que se conservan (0 = sin caducidad)");
+                let label = field(ui, tr("Days to keep them (0 = no expiry)", "Días que se conservan (0 = sin caducidad)"));
                 ui.add(DragValue::new(&mut config.max_days).range(0..=3650)).labelled_by(label.id);
                 ui.add_space(8.0);
-                let label = field(ui, "Letra del contenido");
+                let label = field(ui, tr("Content font", "Letra del contenido"));
                 let edit = TextEdit::singleline(&mut config.font).margin(Margin::symmetric(10, 8));
                 ui.add(edit.desired_width(f32::INFINITY)).labelled_by(label.id);
                 ui.add_space(8.0);
                 #[cfg(target_os = "linux")]
                 {
-                    field(ui, "Atajo para abrir y cerrar");
-                    ui.label("Se pone en el escritorio, con la orden «clipo toggle». En GNOME: Configuración → Teclado → Atajos personalizados.");
+                    field(ui, tr("Shortcut to open and close", "Atajo para abrir y cerrar"));
+                    ui.label(tr("Set it in your desktop, with the command \"clipo toggle\". On GNOME: Settings, Keyboard, Custom Shortcuts.", "Se pone en el escritorio, con la orden «clipo toggle». En GNOME: Configuración, Teclado, Atajos personalizados."));
                 }
                 #[cfg(not(target_os = "linux"))]
                 {
-                    let label = field(ui, "Atajos para abrir y cerrar, separados por comas");
+                    let label = field(
+                        ui,
+                        tr("Shortcuts to open and close, separated by commas", "Atajos para abrir y cerrar, separados por comas"),
+                    );
                     let edit = TextEdit::singleline(&mut config.shortcuts).margin(Margin::symmetric(10, 8));
                     let edit = edit.hint_text(crate::shortcuts::EXAMPLE).desired_width(f32::INFINITY);
                     ui.add(edit).labelled_by(label.id);
                 }
                 ui.add_space(10.0);
                 let images = history::MAX_IMAGES;
-                field(ui, &format!("Se conservan como máximo {images} imágenes. Si bajas un límite, lo que sobre se borra."));
-                field(ui, "Lo guardado con Ctrl+S no cuenta ni se borra nunca.");
+                field(
+                    ui,
+                    &format!(
+                        "{} {images} {}",
+                        tr("At most", "Se conservan como máximo"),
+                        tr(
+                            "images are kept. If you lower a limit, whatever exceeds it is deleted.",
+                            "imágenes. Si bajas un límite, lo que sobre se borra."
+                        )
+                    ),
+                );
+                field(
+                    ui,
+                    tr(
+                        "What you save with Ctrl+S does not count and is never deleted.",
+                        "Lo guardado con Ctrl+S no cuenta ni se borra nunca.",
+                    ),
+                );
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    if primary_button(ui, "Guardar").clicked() {
+                    if primary_button(ui, tr("Save", "Guardar")).clicked() {
                         action = Some(Action::Submit);
                     }
-                    if ui.button("Cancelar").clicked() {
+                    if ui.button(tr("Cancel", "Cancelar")).clicked() {
                         action = Some(Action::Back);
                     }
                 });
@@ -1417,26 +1614,37 @@ impl Window {
                 return;
             }
             let mut keys = match self.pane {
-                Pane::Preview => vec![("Enter", "Copiar"), ("Ctrl+S", "Guardar"), ("Ctrl+P", "Contraseña")],
-                Pane::Label { .. } => vec![("Enter", "Guardar"), ("Ctrl+P", "Es una contraseña")],
-                Pane::Qr(QrForm { link: Some(_), .. }) => vec![("Enter", "Copiar QR")],
-                Pane::Qr(_) => vec![("Enter", "Guardar perfil")],
-                _ => vec![("Enter", "Guardar")],
+                Pane::Preview => vec![
+                    ("Enter", tr("Copy", "Copiar")),
+                    ("Ctrl+S", tr("Save", "Guardar")),
+                    ("Ctrl+P", tr("Password", "Contraseña")),
+                ],
+                Pane::Label { .. } => {
+                    vec![("Enter", tr("Save", "Guardar")), ("Ctrl+P", tr("It is a password", "Es una contraseña"))]
+                }
+                Pane::Qr(QrForm { link: Some(_), .. }) => vec![("Enter", tr("Copy QR", "Copiar QR"))],
+                Pane::Qr(_) => vec![("Enter", tr("Save profile", "Guardar perfil"))],
+                Pane::Clear(_) => vec![("Enter", tr("Delete", "Borrar"))],
+                _ => vec![("Enter", tr("Save", "Guardar"))],
             };
             if matches!(self.current(), Some(Clip { content: Content::Image(_), .. })) {
                 keys.retain(|(key, _)| *key != "Ctrl+P");
             }
             if matches!(self.pane, Pane::Preview) {
                 if self.tab == Tab::Passwords {
-                    keys.push(("Ctrl+G", "Generar"));
+                    keys.push(("Ctrl+G", tr("Generate", "Generar")));
                 } else if self.current().is_some_and(|clip| clip.link().is_some()) {
                     keys.push(("Ctrl+Q", "QR"));
                 } else if self.current().is_some_and(|clip| clip.shown_text().is_some()) {
-                    keys.push(("Ctrl+T", "Texto"));
+                    keys.push(("Ctrl+T", tr("Text", "Texto")));
                 }
-                keys.extend([("Mayús+Supr", "Borrar"), ("Tab", "Filtro"), ("Esc", "Cerrar")]);
+                keys.extend([
+                    (tr("Shift+Del", "Mayús+Supr"), tr("Delete", "Borrar")),
+                    ("Tab", tr("Filter", "Filtro")),
+                    ("Esc", tr("Close", "Cerrar")),
+                ]);
             } else {
-                keys.push(("Esc", "Volver"));
+                keys.push(("Esc", tr("Back", "Volver")));
             }
             for (key, name) in keys {
                 let frame = Frame::new().fill(CHIP).stroke(Stroke::new(1.0, BORDER)).corner_radius(5);
@@ -1445,7 +1653,11 @@ impl Window {
                 ui.add_space(8.0);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(RichText::new(plural(self.visible.len(), "copia", "copias")).color(MUTED).size(13.0));
+                ui.label(
+                    RichText::new(plural(self.visible.len(), tr("copy", "copia"), tr("copies", "copias")))
+                        .color(MUTED)
+                        .size(13.0),
+                );
             });
         });
     }
@@ -1468,7 +1680,7 @@ impl eframe::App for Window {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         while let Ok(Picture { name, pixels, size }) = self.incoming.1.try_recv() {
-            let texture = ctx.load_texture("copia", pixels, SMOOTH);
+            let texture = ctx.load_texture(tr("copy", "copia"), pixels, SMOOTH);
             self.pictures.insert(name, (texture, size));
         }
         let focused = ui.input(|i| i.viewport().focused).unwrap_or(false);
@@ -1485,7 +1697,7 @@ impl eframe::App for Window {
         }
         while let Ok(text) = self.copied.try_recv() {
             if let Err(e) = self.copy_selection(&ctx, text) {
-                self.message = Some(format!("No pude copiarlo: {e}"));
+                self.message = Some(format!("{}: {e}", tr("Could not copy it", "No pude copiarlo")));
             }
         }
         let mut action = self.keyboard(ui);
@@ -1524,7 +1736,7 @@ impl eframe::App for Window {
 
         if let Some(action) = action {
             if let Err(e) = self.apply(&ctx, action) {
-                self.message = Some(format!("No pude hacerlo: {e}"));
+                self.message = Some(format!("{}: {e}", tr("Could not do it", "No pude hacerlo")));
             }
             ctx.request_repaint();
         }
@@ -1555,7 +1767,7 @@ mod tests {
     fn describes_clips() {
         assert_eq!(one_line("\n  fn main()\n\t{ }"), "fn main() { }");
         let ago = |minutes: u64| age(SystemTime::now() - std::time::Duration::from_secs(minutes * 60));
-        assert_eq!([0, 59, 60, 1440].map(ago), ["ahora", "hace 59 min", "hace 1 h", "hace 1 d"]);
+        assert_eq!([0, 59, 60, 1440].map(ago), ["now", "59 min ago", "1 h ago", "1 d ago"]);
         assert!(ICONS.iter().all(|&icon| Icon::try_from(icon.to_string().as_str()).is_ok()));
     }
 

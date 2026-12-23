@@ -1,5 +1,6 @@
 //! Atajos globales para abrir y cerrar la ventana en Windows y macOS. En Linux los pone el escritorio, porque Wayland no
 //! deja que una app escuche el teclado de las demás.
+use crate::lang::tr;
 use global_hotkey::hotkey::{HotKey, Modifiers};
 use std::io;
 
@@ -11,12 +12,18 @@ pub fn parse(text: &str) -> io::Result<Vec<HotKey>> {
 }
 
 fn one(text: &str) -> io::Result<HotKey> {
-    let error = |why: &str| io::Error::other(format!("el atajo «{text}» {why}; por ejemplo: {EXAMPLE}"));
-    let shortcut: HotKey = text.parse().map_err(|_| error("no se entiende"))?;
+    let error = |why: &str| {
+        io::Error::other(format!(
+            "{} «{text}» {why}; {}: {EXAMPLE}",
+            tr("shortcut", "el atajo"),
+            tr("for example", "por ejemplo")
+        ))
+    };
+    let shortcut: HotKey = text.parse().map_err(|_| error(tr("is not valid", "no se entiende")))?;
     // Una tecla suelta, o con Mayús, dejaría de escribir en todos los programas. Las de función, no.
     let function = shortcut.key.to_string().strip_prefix('F').is_some_and(|number| number.parse::<u8>().is_ok());
     if !function && !shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META) {
-        return Err(error("necesita Ctrl, Alt o Cmd"));
+        return Err(error(tr("needs Ctrl, Alt or Cmd", "necesita Ctrl, Alt o Cmd")));
     }
     Ok(shortcut)
 }

@@ -1,4 +1,5 @@
 //! Adivina qué es un texto para darle icono y nombre. Solo es orientativo: no cambia lo que se guarda ni se copia.
+use crate::lang::tr;
 use eframe::egui::Color32;
 use lucide_icons::Icon;
 use std::path::Path;
@@ -47,27 +48,32 @@ const COMMANDS: [&str; 40] = [
     "uv",
 ];
 
+pub fn is_link(text: &str) -> bool {
+    let text = text.trim();
+    !text.contains(char::is_whitespace) && (text.starts_with("https://") || text.starts_with("http://"))
+}
+
 pub fn of(text: &str) -> (Icon, &'static str) {
     let text = text.trim();
     let one_word = !text.contains(char::is_whitespace);
-    if one_word && (text.starts_with("https://") || text.starts_with("http://")) {
-        (Icon::Link, "Enlace")
+    if is_link(text) {
+        (Icon::Link, tr("Link", "Enlace"))
     } else if one_word && is_email(text) {
-        (Icon::Mail, "Correo")
+        (Icon::Mail, tr("Email", "Correo"))
     } else if color(text).is_some() {
         (Icon::Palette, "Color")
     } else if one_word && is_path(text) {
-        (Icon::Folder, "Ruta")
+        (Icon::Folder, tr("Path", "Ruta"))
     } else if is_json(text) {
         (Icon::Braces, "JSON")
     } else if is_sql(text) {
         (Icon::Database, "SQL")
     } else if is_command(text) {
-        (Icon::Terminal, "Comando")
+        (Icon::Terminal, tr("Command", "Comando"))
     } else if ["{", "};", "();", "::", "=>", "</", "&&"].iter().any(|mark| text.contains(mark)) {
-        (Icon::Code, "Código")
+        (Icon::Code, tr("Code", "Código"))
     } else {
-        (Icon::TextAlignStart, "Texto")
+        (Icon::TextAlignStart, tr("Text", "Texto"))
     }
 }
 
@@ -137,15 +143,15 @@ mod tests {
     #[test]
     fn recognizes_each_kind() {
         let cases = [
-            ("Enlace", &["https://a.b/c", " http://localhost:3000\n"][..]),
-            ("Correo", &["ana@ejemplo.com"]),
+            ("Link", &["https://a.b/c", " http://localhost:3000\n"][..]),
+            ("Email", &["ana@ejemplo.com"]),
             ("Color", &["#2dd4bf", "#FFF", "#2dd4bf80"]),
-            ("Ruta", &["./target/release/clipo", "../a", "/", "~/x", "file:///a/b", "src/window.rs"]),
+            ("Path", &["./target/release/clipo", "../a", "/", "~/x", "file:///a/b", "src/window.rs"]),
             ("JSON", &["{\"a\": 1}", "[\n{\"a\" : 1}\n]"]),
             ("SQL", &["SELECT id\nFROM clientes", "select * from t", "INSERT INTO t VALUES (1)"]),
-            ("Comando", &["git status", "sudo apt update", "./clipo daemon", "clipo on main\n❯ ls"]),
-            ("Código", &["fn main() {\n}", "std::fs", "</div>"]),
-            ("Texto", &["hola a todos", "y/o", "24/7", "#123", "git", "@ana", "Select one from the list", "a@b", ""]),
+            ("Command", &["git status", "sudo apt update", "./clipo daemon", "clipo on main\n❯ ls"]),
+            ("Code", &["fn main() {\n}", "std::fs", "</div>"]),
+            ("Text", &["hola a todos", "y/o", "24/7", "#123", "git", "@ana", "Select one from the list", "a@b", ""]),
         ];
         for (expected, texts) in cases {
             for text in texts {

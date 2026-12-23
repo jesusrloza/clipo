@@ -1,5 +1,6 @@
 //! Texto de las imágenes, leído en este equipo con Tesseract si está instalado. Va en un `.txt` junto a la imagen.
 use crate::history;
+use crate::lang::tr;
 use image::imageops::{FilterType, resize};
 use image::{DynamicImage, GrayImage};
 use std::io::{self, Read, Write};
@@ -43,7 +44,7 @@ pub fn start(dir: &Path) -> Sender<()> {
     thread::spawn(move || {
         loop {
             if let Err(e) = read_pending(&dir) {
-                eprintln!("clipo: no pude leer el texto de las imágenes: {e}");
+                eprintln!("clipo: {}: {e}", tr("could not read the text in images", "no pude leer el texto de las imágenes"));
             }
             if woken.recv().is_err() {
                 return;
@@ -60,7 +61,7 @@ fn read_pending(dir: &Path) -> io::Result<()> {
     for path in history::images_without_text(dir)? {
         // Una imagen que falla queda como vacía: si no, se reintentaría con cada copia.
         let text = read(&tesseract, &path, language).unwrap_or_else(|e| {
-            eprintln!("clipo: no pude leer el texto de {}: {e}", path.display());
+            eprintln!("clipo: {} {}: {e}", tr("could not read the text in", "no pude leer el texto de"), path.display());
             String::new()
         });
         history::add_image_text(&path, &text)?;
@@ -73,7 +74,12 @@ fn language(tesseract: &Path) -> io::Result<&'static str> {
     let output = in_background(tesseract).arg("--list-langs").output()?;
     let installed = String::from_utf8_lossy(&output.stdout);
     let language = ["spa", "eng"].into_iter().find(|l| installed.lines().any(|line| line == *l));
-    language.ok_or_else(|| io::Error::other(format!("a Tesseract le faltan los idiomas; instala: {INSTALL}")))
+    language.ok_or_else(|| {
+        io::Error::other(format!(
+            "{}: {INSTALL}",
+            tr("Tesseract has no languages; install", "a Tesseract le faltan los idiomas; instala")
+        ))
+    })
 }
 
 /// Deja letra oscura sobre fondo claro y con todo el contraste, que es como mejor lee Tesseract.
@@ -134,14 +140,14 @@ fn run(command: &mut Command, input: Vec<u8>, limit: Duration) -> io::Result<Vec
         if Instant::now() >= end {
             child.kill()?;
             child.wait()?;
-            return Err(io::Error::other("tardaba demasiado"));
+            return Err(io::Error::other(tr("it took too long", "tardaba demasiado")));
         }
         thread::sleep(Duration::from_millis(20));
     };
     if !status.success() {
-        return Err(io::Error::other(format!("tesseract terminó con {status}")));
+        return Err(io::Error::other(format!("tesseract: {status}")));
     }
-    let failed = |_| io::Error::other("falló un hilo");
+    let failed = |_| io::Error::other(tr("a thread failed", "falló un hilo"));
     writer.join().map_err(failed)??;
     reader.join().map_err(failed)?
 }
@@ -208,7 +214,7 @@ mod tests {
         let start = Instant::now();
         let (stuck, args): (_, &[&str]) = if cfg!(windows) { ("ping", &["-n", "20", "127.0.0.1"]) } else { ("sleep", &["20"]) };
         let result = run(in_background(Path::new(stuck)).args(args), Vec::new(), Duration::from_millis(200));
-        assert_eq!(result.unwrap_err().to_string(), "tardaba demasiado");
+        assert_eq!(result.unwrap_err().to_string(), "it took too long");
         assert!(start.elapsed() < Duration::from_secs(5));
         // `sort` está en los tres sistemas; más texto del que cabe en una tubería, para que no se atasquen entre sí.
         let line = "una línea cualquiera\n".repeat(20_000).into_bytes();

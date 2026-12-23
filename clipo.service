@@ -1,5 +1,5 @@
 [Unit]
-Description=Historial del portapapeles (clipo)
+Description=Clipboard history (clipo)
 PartOf=graphical-session.target
 After=graphical-session.target
 

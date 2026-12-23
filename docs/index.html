@@ -21,7 +21,7 @@
 <h1>Clipboard history you can search</h1>
 <p>Everything you copy, one shortcut away: texts, screenshots, saved snippets and encrypted passwords. For Linux, Windows and macOS.</p>
 </div>
-<img src="../assets/captura.png" alt="clipo window with the list of recent copies and a covered password" width="950" height="680">
+<img src="../assets/screenshot.png" alt="clipo window with the list of recent copies and a covered password" width="920" height="660">
 </div>
 <div class="layout">
 <nav class="toc" aria-label="On this page">
@@ -116,26 +116,13 @@ cd clipo
 <tr><th scope="row"><kbd>Ctrl+H</kbd></th><td>Show or hide a password or hidden content</td></tr>
 <tr><th scope="row"><kbd>Tab</kbd></th><td>Switch between all, saved, passwords and images</td></tr>
 <tr><th scope="row"><kbd>Shift+Delete</kbd></th><td>Delete (remove saved items from saved first)</td></tr>
+<tr><th scope="row"><kbd>Ctrl+Shift+Delete</kbd></th><td>Clear the history, except saved copies and passwords. It asks first</td></tr>
 <tr><th scope="row"><kbd>Ctrl+,</kbd></th><td>Settings</td></tr>
 <tr><th scope="row"><kbd>Esc</kbd></th><td>Go back or close</td></tr>
 </tbody>
 </table>
 </div>
-<p>On macOS the keys are the same, with <code>Ctrl</code>, except for copying and pasting text (<kbd>Cmd+C</kbd>, <kbd>Cmd+V</kbd>). <kbd>Shift+Backspace</kbd> also deletes.</p>
-<h3 id="labels">Labels in the window</h3>
-<p>The interface is in Spanish. These are the labels you will see most:</p>
-<div class="table" role="region" tabindex="0" aria-label="Labels in the window: In the window, Meaning">
-<table>
-<thead><tr><th scope="col">In the window</th><th scope="col">Meaning</th></tr></thead>
-<tbody>
-<tr><th scope="row">Todo, Guardados, Contraseñas, Imágenes</th><td>All, Saved, Passwords, Images</td></tr>
-<tr><th scope="row">Copiar, Guardar, Borrar</th><td>Copy, Save, Delete</td></tr>
-<tr><th scope="row">Ajustes</th><td>Settings</td></tr>
-<tr><th scope="row">Ocultar el contenido en pantalla</th><td>Hide the content on screen</td></tr>
-<tr><th scope="row">Abrir clipo, Dejar de vigilar (tray menu)</th><td>Open clipo, Stop watching</td></tr>
-</tbody>
-</table>
-</div>
+<p>On macOS the keys are the same, with <code>Ctrl</code>, except for copying and pasting text (<kbd>Cmd+C</kbd>, <kbd>Cmd+V</kbd>). <kbd>Shift+Backspace</kbd> also deletes, and <kbd>Ctrl+Shift+Backspace</kbd> clears the history.</p>
 </section>
 
 <section aria-labelledby="storage">
@@ -175,15 +162,15 @@ cd clipo
 <section aria-labelledby="qr">
 <h2 id="qr">QR codes</h2>
 <p><kbd>Ctrl+Q</kbd> on a link opens the designer, where you choose the shape, colors and logo. It starts as a plain black square code. <kbd>Enter</kbd> copies the QR as an image and keeps it in the history with its link. clipo remembers your last design, and <kbd>Ctrl+Q</kbd> on an existing QR lets you redo it.</p>
-<p>A profile stores shape, colors and logo under a name, so you can reuse a design with one click. The QR button next to Settings opens the profiles without needing a link. For a blue code with gold frames, choose the «Redondo» (round) shape, enter these colors and save the profile:</p>
+<p>A profile stores shape, colors and logo under a name, so you can reuse a design with one click. The QR button next to Settings opens the profiles without needing a link. For a blue code with gold frames, choose the Round shape, enter these colors and save the profile:</p>
 <div class="table" role="region" tabindex="0" aria-label="QR codes: Part, Color">
 <table>
 <thead><tr><th scope="col">Part</th><th scope="col">Color</th></tr></thead>
 <tbody>
-<tr><th scope="row">Modules (Módulos)</th><td><code>#152F4A</code></td></tr>
-<tr><th scope="row">Corner frames (Marcos)</th><td><code>#C09F77</code></td></tr>
-<tr><th scope="row">Corner centers (Centros)</th><td><code>#152F4A</code></td></tr>
-<tr><th scope="row">Background (Fondo)</th><td><code>#FFFFFF</code></td></tr>
+<tr><th scope="row">Modules</th><td><code>#152F4A</code></td></tr>
+<tr><th scope="row">Frames (corners)</th><td><code>#C09F77</code></td></tr>
+<tr><th scope="row">Centers (corners)</th><td><code>#152F4A</code></td></tr>
+<tr><th scope="row">Background</th><td><code>#FFFFFF</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -227,6 +214,7 @@ cd clipo
 <section aria-labelledby="customize">
 <h2 id="customize">Customize</h2>
 <ul>
+<li><strong>Language.</strong> English by default. Switch to Spanish in Settings; the tray menu follows.</li>
 <li><strong>Font.</strong> Content uses FiraCode Nerd Font on Linux if it is installed, Consolas on Windows and Menlo on macOS. Settings accepts any other font on your system.</li>
 <li><strong>Logo.</strong> On Linux you can pick one of the <a href="logos.html">four logos</a> with <code>./install.sh capas</code>, <code>tabla</code>, <code>clip</code> or <code>idem</code>.</li>
 </ul>

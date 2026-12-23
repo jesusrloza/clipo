@@ -131,6 +131,15 @@ pub fn trim(dir: &Path, config: &Config) -> io::Result<()> {
     Ok(())
 }
 
+/// Borra todo lo que no está guardado y devuelve cuántas copias eran. Las contraseñas siempre están guardadas.
+pub fn clear(dir: &Path) -> io::Result<usize> {
+    let clips = newest_first(dir)?;
+    for (_, path) in &clips {
+        remove(path)?;
+    }
+    Ok(clips.len())
+}
+
 /// Todas las copias, guardadas o no, de la más reciente a la más antigua.
 pub fn list(dir: &Path) -> io::Result<Vec<Clip>> {
     let mut files = newest_first(dir)?;
@@ -352,6 +361,28 @@ mod tests {
         assert_eq!(list(&dir).unwrap()[0].label, None);
         assert_eq!(texts(&dir), ["prompt", "otra"]);
         assert_eq!(fs::read_dir(dir.join(SAVED)).unwrap().count(), 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn clearing_keeps_only_saved_clips_and_passwords() {
+        let dir = test_dir("clear");
+        let label = Label { icon: "bot".into(), alias: "x".into(), hidden: false };
+        add(&dir, "guardada");
+        keep(&dir, &list(&dir).unwrap()[0].path, &label).unwrap();
+        let login = Login { user: "ana".into(), ..Login::default() };
+        keep_password(&dir, &new_password_id(), None, &label, &login).unwrap();
+        add(&dir, "suelta");
+        add_qr(&dir, &RgbaImage::new(4, 4), "https://a.mx").unwrap();
+        add_image(&dir, b"imagen").unwrap();
+        add_image_text(&images_without_text(&dir).unwrap()[0], "hola").unwrap();
+
+        assert_eq!(clear(&dir).unwrap(), 3);
+        let mut left = texts(&dir);
+        left.sort();
+        assert_eq!(left, ["<ana>", "guardada"]);
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1); // ni rastro del enlace ni del texto de las imágenes
+        assert_eq!(clear(&dir).unwrap(), 0);
         fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -5,4 +5,4 @@ foreach ($folder in 'Programs', 'Startup') {
     Remove-Item (Join-Path ([Environment]::GetFolderPath($folder)) 'clipo.lnk') -ErrorAction SilentlyContinue
 }
 cargo uninstall --root "$env:USERPROFILE\.cargo" clipo
-Write-Host "clipo desinstalado. Para borrar tambien sus datos: Remove-Item -Recurse $env:LOCALAPPDATA\clipo"
+Write-Host "clipo is uninstalled. To delete its data too: Remove-Item -Recurse $env:LOCALAPPDATA\clipo"

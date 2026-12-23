@@ -26,16 +26,16 @@ PLIST
   "$bin" stop
   launchctl bootstrap "gui/$UID" "$agent"
   if ! command -v tesseract >/dev/null; then
-    echo "Opcional, para buscar por el texto de las imágenes: brew install tesseract tesseract-lang"
+    echo "Optional, to search the text in images: brew install tesseract tesseract-lang"
   fi
-  echo "Listo: busca el icono de clipo en la barra de menús. El atajo se pone en sus Ajustes."
+  echo "Done: look for the clipo icon in the menu bar. Set a shortcut in its Settings."
   exit
 fi
 
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 if [[ $# -gt 0 ]]; then
   if [[ ! -f "docs/logos/$1-symbolic.svg" ]]; then
-    echo "No hay ningún logotipo «$1». Puedes elegir: capas, tabla, clip o idem." >&2
+    echo "There is no logo called $1. Choose one of: capas, tabla, clip or idem." >&2
     exit 1
   fi
   cp "docs/logos/$1.svg" assets/clipo.svg
@@ -56,10 +56,10 @@ systemctl --user enable clipo
 systemctl --user start clipo
 main=$(systemctl --user show clipo -p MainPID --value)
 if pgrep -u "$UID" -f '(^|/)clipo daemon$' | grep -qvx "$main"; then
-  echo "Aviso: hay otro «clipo daemon» abierto a mano, de una versión anterior. Ciérralo con Ctrl+C en su terminal."
+  echo "Note: another clipo daemon from an older version is running in a terminal. Close it there with Ctrl+C."
 fi
 if ! command -v tesseract >/dev/null; then
-  echo "Opcional, para buscar por el texto de las imágenes, instala Tesseract con su idioma español."
-  echo "En Ubuntu o Debian: sudo apt install tesseract-ocr tesseract-ocr-spa"
+  echo "Optional, to search the text in images, install Tesseract with its Spanish language pack."
+  echo "On Ubuntu or Debian: sudo apt install tesseract-ocr tesseract-ocr-spa"
 fi
-echo "Listo: busca el icono de clipo en la barra superior."
+echo "Done: look for the clipo icon in the top bar."
