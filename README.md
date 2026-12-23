@@ -1,20 +1,53 @@
 # clipo
 
 [![CI](https://github.com/jesusrloza/clipo/actions/workflows/ci.yml/badge.svg)](https://github.com/jesusrloza/clipo/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/github/license/jesusrloza/clipo)](LICENSE)
+[![Written in Rust](https://img.shields.io/badge/Rust-2024_edition-b7410e?logo=rust)](Cargo.toml)
+[![Linux](https://img.shields.io/badge/Linux-333?logo=linux&logoColor=white)](#install)
+[![Windows](https://img.shields.io/badge/Windows-0078d4)](#install)
+[![macOS](https://img.shields.io/badge/macOS-555?logo=apple&logoColor=white)](#install)
 
-A searchable clipboard history for Linux, Windows and macOS, written in Rust. It keeps texts and screenshots, saves
-snippets under an alias and stores passwords encrypted in the system keychain. An alternative to Ditto and CopyQ.
+**Everything you copy, one search away.** clipo remembers your texts and screenshots, finds words inside images, keeps
+passwords in your system keychain and turns links into QR codes. One small Rust app for Linux, Windows and macOS, with no
+account, no cloud and no telemetry.
 
 ![clipo window with the list of recent copies and a covered password](assets/captura.png)
 
+## Why clipo
+
+The clipboard forgets everything except the last thing you copied. clipo keeps the rest, and covers the small jobs around
+it that usually take another app: saving a snippet, pasting a password, reading text from a screenshot, making a QR code.
+If you know Ditto or CopyQ, you already know the idea.
+
+- **Light.** The background process uses about 14 MB of memory and practically no CPU while idle, because it waits for the
+  system to report a copy.[^measured] There is no browser engine inside, just one native executable of 29 MB.
+- **Private.** clipo has no network code. Your history never leaves your computer.
+- **Yours.** The history is a folder of ordinary text and PNG files, not a database only clipo can open.
+
+[^measured]: Resident memory of `clipo daemon` 0.1.0 on Ubuntu with GNOME, with the window closed. Windows and macOS have
+    not been measured; there clipo checks a change counter instead of waiting for a notice.
+
 ## Features
 
-- **Instant search** across texts, aliases and the text inside images, ignoring accents and case.
-- **Passwords in the system keychain**, always covered on screen and cleared from the clipboard after 30 seconds.
-- **Text recognition in images**, done on your computer with Tesseract (optional).
-- **QR codes** from any copied link, with custom shapes, colors, logo and reusable profiles.
-- **Type detection** for links, emails, colors, paths, JSON, SQL, commands and code.
-- **Keyboard first**: open, search, copy and close without touching the mouse.
+| | |
+|---|---|
+| **Search everything** | Texts, aliases, links and the words inside images, ignoring accents and case |
+| **Keep passwords safe** | Saved in the system keychain, covered on screen and cleared from the clipboard after 30 seconds |
+| **Generate passwords** | Random, from 8 characters up, without letters that look alike |
+| **Read images** | Screenshots become searchable text you can copy, using Tesseract on your computer (optional) |
+| **Make QR codes** | From any copied link, with your own shapes, colors and logo, saved as reusable profiles |
+| **Save snippets** | Give what you reuse an icon and an alias, and it never expires |
+| **Recognize content** | Links, emails, colors, paths, JSON, SQL, commands and code get their own icon |
+| **Stay on the keyboard** | Open, search, copy and close without touching the mouse |
+
+## Privacy and security
+
+- **Passwords are encrypted by your system**: GNOME Keyring or KWallet, Windows Credential Manager or macOS Keychain.
+  clipo's own folder only holds the user, email and URL you add to them.
+- **Secrets from other apps are skipped.** clipo does not record what a password manager marks as secret, and marks its own
+  passwords the same way.
+- **The rest of the history is not encrypted.** It is stored in your home folder, readable only by your user. Set how many
+  copies to keep and for how long in the settings.
 
 The interface is in Spanish. The user guide explains the main labels in English.
 
@@ -63,18 +96,14 @@ The guide has the exact commands for each system.
 | `Enter` | Copy and close |
 | `Ctrl+S` | Save with an icon and alias |
 | `Ctrl+P` | Save as a password |
+| `Ctrl+G` | Generate a password |
 | `Ctrl+Q` | Make a QR code from the selected link |
+| `Ctrl+T` | Copy the text of the selected image |
 | `Tab` | Switch between all, saved, passwords and images |
 | `Ctrl+,` | Settings |
 
 To open and close the window with a shortcut, bind `clipo toggle` in your desktop settings on Linux, or set the keys in
 clipo's settings on Windows and macOS.
-
-## Privacy
-
-Everything stays on your computer. Passwords saved with `Ctrl+P` are encrypted by GNOME Keyring or KWallet, Windows
-Credential Manager or macOS Keychain. **The rest of the history is not encrypted**: it is stored in your home folder,
-readable only by your user. clipo skips anything a password manager marks as secret.
 
 ## How it works
 
