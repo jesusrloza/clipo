@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>clipo: guía de uso</title>
+<meta name="description" content="Todo lo que copias, a un atajo de distancia: textos, capturas, copias guardadas y contraseñas cifradas. Para Linux, Windows y macOS.">
+<link rel="icon" href="../assets/clipo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Ir al contenido</a>
+<header class="top">
+<a class="brand" href="es.html"><img src="../assets/clipo.svg" alt="" width="36" height="36">clipo</a>
+<a class="source" href="https://github.com/jesusrloza/clipo">Código fuente</a>
+<nav class="lang" aria-label="Idioma"><a href="index.html" lang="en" hreflang="en" onclick="this.hash = location.hash">English</a><a href="es.html" lang="es" hreflang="es" aria-current="page">Español</a></nav>
+</header>
+<div class="hero">
+<div>
+<h1>Un historial del portapapeles con buscador</h1>
+<p>Todo lo que copias, a un atajo de distancia: textos, capturas, copias guardadas y contraseñas cifradas. Para Linux, Windows y macOS.</p>
+</div>
+<img src="../assets/captura.png" alt="Ventana de clipo con la lista de copias recientes y una contraseña tapada" width="950" height="680">
+</div>
+<div class="layout">
+<nav class="toc" aria-label="En esta página">
+<ul>
+<li><a href="#install">Instalar</a></li>
+<li><a href="#shortcut">Poner un atajo</a></li>
+<li><a href="#use">Usar la ventana</a></li>
+<li><a href="#storage">Qué guarda</a></li>
+<li><a href="#passwords">Contraseñas</a></li>
+<li><a href="#qr">Códigos QR</a></li>
+<li><a href="#ocr">Texto de las imágenes</a></li>
+<li><a href="#control">Controlar el servicio</a></li>
+<li><a href="#customize">Personalizar</a></li>
+</ul>
+</nav>
+<main id="content" tabindex="-1">
+<section aria-labelledby="install">
+<h2 id="install">Instalar</h2>
+<p>clipo se compila desde el código, así que necesitas una versión reciente de <a href="https://rustup.rs">Rust</a> (ejecuta <code>rustup update</code> si ya lo tienes). Para actualizar clipo más adelante, ejecuta <code>git pull</code> y repite el instalador.</p>
+<p>Tesseract es opcional. Sin él funciona todo, salvo buscar y copiar el texto de las imágenes. Puedes instalarlo cuando quieras y clipo lo detectará.</p>
+<h3 id="linux">Linux</h3>
+<div class="table" role="region" tabindex="0" aria-label="Linux: Dependencia, Para qué">
+<table>
+<thead><tr><th scope="col">Dependencia</th><th scope="col">Para qué</th><th scope="col">Ubuntu y Debian</th><th scope="col">Fedora</th></tr></thead>
+<tbody>
+<tr><th scope="row">Compilador de C</th><td>Compilar</td><td><code>sudo apt install build-essential</code></td><td><code>sudo dnf install gcc</code></td></tr>
+<tr><th scope="row">X11 o XWayland</th><td>Leer el portapapeles</td><td>Ya viene</td><td>Ya viene</td></tr>
+<tr><th scope="row">Extensión AppIndicator</th><td>Icono en la barra de GNOME</td><td>Ubuntu la trae. En Debian, <code>gnome-shell-extension-appindicator</code></td><td><code>gnome-shell-extension-appindicator</code></td></tr>
+<tr><th scope="row">GNOME Keyring o KWallet</th><td>Contraseñas</td><td>Ya viene</td><td>Ya viene</td></tr>
+<tr><th scope="row">Tesseract (opcional)</th><td>Texto de las imágenes</td><td><code>sudo apt install tesseract-ocr tesseract-ocr-spa</code></td><td><code>sudo dnf install tesseract tesseract-langpack-spa</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre tabindex="0"><code>git clone https://github.com/jesusrloza/clipo
+cd clipo
+./install.sh</code></pre>
+<p>Instala el ejecutable en <code>~/.cargo/bin</code>, el icono, la entrada del menú de aplicaciones y un servicio de systemd que arranca clipo en cada sesión.</p>
+<h3 id="windows">Windows</h3>
+<p>Ejecútalo en PowerShell. Rust necesita las herramientas de C++ para enlazar el programa.</p>
+<pre tabindex="0"><code>winget install Git.Git Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install --interactive tesseract-ocr.tesseract    # opcional; marca «Spanish» en los idiomas adicionales</code></pre>
+<p>Abre otra terminal para que encuentre lo recién instalado:</p>
+<pre tabindex="0"><code>git clone https://github.com/jesusrloza/clipo
+cd clipo
+powershell -ExecutionPolicy Bypass -File install.ps1</code></pre>
+<p>Instala el ejecutable en <code>%USERPROFILE%\.cargo\bin</code>, la entrada del menú Inicio y otra en la carpeta de Inicio que lo arranca en cada sesión. Windows suele esconder los iconos nuevos tras la flecha junto al reloj; arrastra el de clipo fuera para verlo siempre.</p>
+<h3 id="macos">macOS</h3>
+<pre tabindex="0"><code>xcode-select --install                    # compilador y git
+brew install tesseract tesseract-lang     # opcional
+git clone https://github.com/jesusrloza/clipo
+cd clipo
+./install.sh</code></pre>
+<p>Instala el ejecutable en <code>~/.cargo/bin</code> y un LaunchAgent que arranca clipo en cada sesión. No crea una app en Aplicaciones: se abre desde su icono en la barra de menús o con un atajo.</p>
+<p>macOS puede preguntar si clipo puede leer el portapapeles y usar el llavero. Acepta las dos cosas. El ejecutable no está firmado, así que puede volver a preguntarlo tras una actualización.</p>
+</section>
+
+<section aria-labelledby="shortcut">
+<h2 id="shortcut">Poner un atajo</h2>
+<p>El mismo atajo abre y cierra la ventana, y puedes tener varios. De entrada no hay ninguno.</p>
+<h3 id="shortcut-linux">En Linux, en los ajustes del escritorio</h3>
+<p>En Wayland una app no puede escuchar las teclas que se pulsan en las demás, así que el atajo lo pone el escritorio. En GNOME, ve a Configuración, Teclado, Ver y personalizar atajos, Atajos personalizados, y añade uno con esta orden:</p>
+<pre tabindex="0"><code>/home/TU_USUARIO/.cargo/bin/clipo toggle</code></pre>
+<p>Si alternas distribuciones de teclado, añade un atajo por distribución con la misma orden. Algunas teclas, como el acento grave, no están en el mismo sitio en todas. KDE, Cinnamon y otros escritorios tienen un apartado parecido.</p>
+<h3 id="shortcut-desktop">En Windows y macOS, en clipo</h3>
+<p>Abre la ventana, pulsa <kbd>Ctrl+,</kbd> y escribe uno o más atajos separados por comas:</p>
+<pre tabindex="0"><code>Ctrl+Shift+Space, Alt+F9</code></pre>
+<ul>
+<li>Los modificadores son <code>Ctrl</code>, <code>Alt</code> (u <code>Option</code>), <code>Shift</code> y <code>Cmd</code> (en Windows, la tecla Windows). Salvo con las teclas de función, hace falta alguno además de <code>Shift</code>.</li>
+<li>Las teclas son letras, números, <code>F1</code> a <code>F24</code> y nombres en inglés como <code>Space</code>, <code>Comma</code> o <code>Backquote</code>.</li>
+<li>Funcionan alrededor de un segundo después de guardarlos. Si otro programa ya usa uno, el menú del icono lo dice.</li>
+<li>Con un teclado en español en Windows, evita <code>Ctrl+Alt</code>. Equivale a <code>AltGr</code>, que escribe <code>@</code> y <code>\</code>.</li>
+</ul>
+</section>
+
+<section aria-labelledby="use">
+<h2 id="use">Usar la ventana</h2>
+<p>Copia como siempre. Cuando necesites recuperar algo, abre clipo, escribe unas letras y pulsa <kbd>Enter</kbd>. La ventana se cierra sola y pegas con <kbd>Ctrl+V</kbd>.</p>
+<div class="table" role="region" tabindex="0" aria-label="Usar la ventana: Tecla, Acción">
+<table>
+<thead><tr><th scope="col">Tecla</th><th scope="col">Acción</th></tr></thead>
+<tbody>
+<tr><th scope="row">Escribir</th><td>Buscar en textos, alias y el texto de las imágenes, sin distinguir acentos ni mayúsculas</td></tr>
+<tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Moverse por la lista</td></tr>
+<tr><th scope="row"><kbd>Enter</kbd> o doble clic</th><td>Copiar</td></tr>
+<tr><th scope="row"><kbd>Ctrl+S</kbd></th><td>Guardar con icono y alias, editar o quitar de guardados</td></tr>
+<tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Guardar como contraseña, con usuario, correo y URL</td></tr>
+<tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Generar una contraseña nueva</td></tr>
+<tr><th scope="row"><kbd>Ctrl+Q</kbd></th><td>Crear un QR con el enlace seleccionado</td></tr>
+<tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copiar solo el trozo seleccionado con el ratón</td></tr>
+<tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>Copiar el texto de la imagen seleccionada</td></tr>
+<tr><th scope="row"><kbd>Ctrl+H</kbd></th><td>Mostrar u ocultar una contraseña o un contenido oculto</td></tr>
+<tr><th scope="row"><kbd>Tab</kbd></th><td>Cambiar entre Todo, Guardados, Contraseñas e Imágenes</td></tr>
+<tr><th scope="row"><kbd>Mayús+Supr</kbd></th><td>Borrar (lo guardado hay que quitarlo antes de guardados)</td></tr>
+<tr><th scope="row"><kbd>Ctrl+,</kbd></th><td>Ajustes</td></tr>
+<tr><th scope="row"><kbd>Esc</kbd></th><td>Volver o cerrar</td></tr>
+</tbody>
+</table>
+</div>
+<p>En macOS son las mismas teclas, con <code>Ctrl</code>, salvo para copiar y pegar texto (<kbd>Cmd+C</kbd>, <kbd>Cmd+V</kbd>). <kbd>Mayús+Retroceso</kbd> también borra.</p>
+</section>
+
+<section aria-labelledby="storage">
+<h2 id="storage">Qué guarda</h2>
+<ul>
+<li>Textos de hasta 1 MiB e imágenes. Por defecto, las últimas 500 copias sin caducidad, de las que 50 como máximo son imágenes. El número de copias y los días se cambian en Ajustes.</li>
+<li>Lo guardado con <kbd>Ctrl+S</kbd> no cuenta para esos límites ni caduca.</li>
+<li>Todo, salvo las contraseñas guardadas con <kbd>Ctrl+P</kbd>, está <strong>sin cifrar</strong> en tu carpeta personal, legible solo por tu usuario. «Ocultar el contenido» solo lo tapa en pantalla. Para una contraseña usa <kbd>Ctrl+P</kbd>.</li>
+<li>clipo no guarda lo que un gestor de contraseñas marca como secreto con la señal habitual de cada sistema. Sí guarda una contraseña copiada desde una app que no la marque.</li>
+</ul>
+<div class="table" role="region" tabindex="0" aria-label="Qué guarda: Sistema, Historial">
+<table>
+<thead><tr><th scope="col">Sistema</th><th scope="col">Historial</th><th scope="col">Ajustes</th></tr></thead>
+<tbody>
+<tr><th scope="row">Linux</th><td><code>~/.local/share/clipo</code></td><td><code>~/.config/clipo/config</code></td></tr>
+<tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\clipo</code></td><td><code>%LOCALAPPDATA%\clipo\config</code></td></tr>
+<tr><th scope="row">macOS</th><td><code>~/Library/Application Support/clipo</code></td><td><code>~/Library/Application Support/clipo/config</code></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="passwords">
+<h2 id="passwords">Contraseñas</h2>
+<p><kbd>Ctrl+P</kbd> pasa la copia seleccionada al llavero del sistema, que la cifra, y borra la copia sin cifrar del historial. El llavero es GNOME Keyring o KWallet en Linux, el Administrador de credenciales en Windows y el Llavero en macOS. En la carpeta de clipo solo queda una ficha con el nombre, el usuario, el correo y la URL.</p>
+<ul>
+<li>Las contraseñas salen siempre tapadas. Lo desenfocado son letras falsas, así que una grabación de pantalla no revela nada.</li>
+<li><kbd>Enter</kbd> copia la contraseña marcada como secreta, para que ni clipo ni otros gestores compatibles la guarden en su historial. El portapapeles se vacía a los 30 segundos, salvo que hayas copiado otra cosa.</li>
+<li><kbd>Ctrl+G</kbd> genera una de 20 caracteres. En el formulario eliges la longitud y si lleva símbolos.</li>
+<li>Hasta que pulsas <kbd>Ctrl+P</kbd>, una contraseña copiada se ve en la lista como un texto normal.</li>
+<li>El llavero se abre al iniciar sesión. Protege el disco, pero no de otros programas que ejecutes con tu usuario.</li>
+<li>No hay sincronización ni copia de seguridad. Para tus cuentas importantes usa un gestor dedicado.</li>
+<li>Al desinstalar clipo, las contraseñas siguen en el llavero. Bórralas antes desde la ventana, o después con Contraseñas y claves (Linux), Administrador de credenciales (Windows) o Acceso a Llaveros (macOS).</li>
+</ul>
+</section>
+
+<section aria-labelledby="qr">
+<h2 id="qr">Códigos QR</h2>
+<p><kbd>Ctrl+Q</kbd> sobre un enlace abre el diseñador, donde eliges forma, colores y logotipo. De entrada es negro y cuadrado. <kbd>Enter</kbd> copia el QR como imagen y lo deja en el historial con su enlace. clipo recuerda el último diseño, y <kbd>Ctrl+Q</kbd> sobre un QR permite rehacerlo.</p>
+<p>Un perfil guarda forma, colores y logotipo con un nombre, para repetir el diseño con un clic. El botón de QR junto a los ajustes abre los perfiles sin necesidad de un enlace. Para un código azul con marcos dorados, elige la forma «Redondo», escribe estos colores y guarda el perfil:</p>
+<div class="table" role="region" tabindex="0" aria-label="Códigos QR: Parte, Color">
+<table>
+<thead><tr><th scope="col">Parte</th><th scope="col">Color</th></tr></thead>
+<tbody>
+<tr><th scope="row">Módulos</th><td><code>#152F4A</code></td></tr>
+<tr><th scope="row">Marcos de las esquinas</th><td><code>#C09F77</code></td></tr>
+<tr><th scope="row">Centros de las esquinas</th><td><code>#152F4A</code></td></tr>
+<tr><th scope="row">Fondo</th><td><code>#FFFFFF</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>El logotipo es un PNG, JPEG o WebP de tu equipo. clipo recuerda la ruta y no lo copia.</p>
+<p>La imagen mide 1024 × 1024 píxeles. Los códigos usan la corrección Q, que recupera un 25 % de daño, y el logotipo tapa como mucho el 10 %. Prueba uno antes de imprimir muchos.</p>
+</section>
+
+<section aria-labelledby="ocr">
+<h2 id="ocr">Texto de las imágenes</h2>
+<p>Con Tesseract instalado, clipo lee el texto de cada imagen para que puedas buscarlo y copiarlo. Lee español e inglés, y nada sale de tu equipo. Las imágenes que ya tenías se leen cuando copias la siguiente o al reiniciar clipo. En capturas normales acierta casi todo; en código puede fallar algún símbolo.</p>
+<p>El texto queda <strong>sin cifrar</strong> en un archivo <code>.txt</code> junto a la imagen y se borra con ella. Si una captura muestra una contraseña, su texto también quedará ahí. Las imágenes con el contenido oculto no aparecen al buscar por su texto.</p>
+</section>
+
+<section aria-labelledby="control">
+<h2 id="control">Controlar el servicio</h2>
+<p>Si el icono está en la barra, clipo está vigilando el portapapeles. Abrir la ventana lo arranca si estaba parado.</p>
+<div class="table" role="region" tabindex="0" aria-label="Controlar el servicio: Para, Ejecuta">
+<table>
+<thead><tr><th scope="col">Para</th><th scope="col">Ejecuta</th></tr></thead>
+<tbody>
+<tr><th scope="row">Abrir la ventana</th><td><code>clipo</code></td></tr>
+<tr><th scope="row">Abrirla, o cerrarla si ya está abierta</th><td><code>clipo toggle</code></td></tr>
+<tr><th scope="row">Ver si está en marcha</th><td><code>clipo status</code></td></tr>
+<tr><th scope="row">Pararlo o arrancarlo</th><td><code>clipo stop</code>, <code>clipo start</code></td></tr>
+<tr><th scope="row">Ejecutarlo en la terminal y ver sus mensajes</th><td><code>clipo stop</code> y luego <code>clipo daemon</code></td></tr>
+</tbody>
+</table>
+</div>
+<div class="table" role="region" tabindex="0" aria-label="Controlar el servicio: Para, Linux">
+<table>
+<thead><tr><th scope="col">Para</th><th scope="col">Linux</th><th scope="col">Windows</th><th scope="col">macOS</th></tr></thead>
+<tbody>
+<tr><th scope="row">Que no arranque con la sesión</th><td><code>systemctl --user disable clipo</code></td><td>Configuración, Aplicaciones, Inicio</td><td><code>launchctl disable gui/$UID/lab.clipo</code></td></tr>
+<tr><th scope="row">Ver el registro del servicio</th><td><code>journalctl --user -u clipo</code></td><td>No disponible</td><td>No disponible</td></tr>
+<tr><th scope="row">Desinstalarlo sin borrar tus datos</th><td><code>./uninstall.sh</code></td><td><code>powershell -ExecutionPolicy Bypass -File uninstall.ps1</code></td><td><code>./uninstall.sh</code></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="customize">
+<h2 id="customize">Personalizar</h2>
+<ul>
+<li><strong>Letra.</strong> El contenido usa FiraCode Nerd Font en Linux si está instalada, Consolas en Windows y Menlo en macOS. En Ajustes puedes poner cualquier otra de tu sistema.</li>
+<li><strong>Logotipo.</strong> En Linux puedes elegir uno de los <a href="logos.html">cuatro logotipos</a> con <code>./install.sh capas</code>, <code>tabla</code>, <code>clip</code> o <code>idem</code>.</li>
+</ul>
+</section>
+</main>
+</div>
+<footer><a href="https://github.com/jesusrloza/clipo/blob/main/LICENSE">Licencia MIT</a></footer>
+</body>
+</html>

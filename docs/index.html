@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>clipo: user guide</title>
+<meta name="description" content="Everything you copy, one shortcut away: texts, screenshots, saved snippets and encrypted passwords. For Linux, Windows and macOS.">
+<link rel="icon" href="../assets/clipo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<header class="top">
+<a class="brand" href="index.html"><img src="../assets/clipo.svg" alt="" width="36" height="36">clipo</a>
+<a class="source" href="https://github.com/jesusrloza/clipo">Source code</a>
+<nav class="lang" aria-label="Language"><a href="index.html" lang="en" hreflang="en" aria-current="page">English</a><a href="es.html" lang="es" hreflang="es" onclick="this.hash = location.hash">Español</a></nav>
+</header>
+<div class="hero">
+<div>
+<h1>Clipboard history you can search</h1>
+<p>Everything you copy, one shortcut away: texts, screenshots, saved snippets and encrypted passwords. For Linux, Windows and macOS.</p>
+</div>
+<img src="../assets/captura.png" alt="clipo window with the list of recent copies and a covered password" width="950" height="680">
+</div>
+<div class="layout">
+<nav class="toc" aria-label="On this page">
+<ul>
+<li><a href="#install">Install</a></li>
+<li><a href="#shortcut">Set a shortcut</a></li>
+<li><a href="#use">Use the window</a></li>
+<li><a href="#storage">What it keeps</a></li>
+<li><a href="#passwords">Passwords</a></li>
+<li><a href="#qr">QR codes</a></li>
+<li><a href="#ocr">Text in images</a></li>
+<li><a href="#control">Control the service</a></li>
+<li><a href="#customize">Customize</a></li>
+</ul>
+</nav>
+<main id="content" tabindex="-1">
+<section aria-labelledby="install">
+<h2 id="install">Install</h2>
+<p>clipo is built from source, so you need a recent version of <a href="https://rustup.rs">Rust</a> (run <code>rustup update</code> if you already have it). To update clipo later, run <code>git pull</code> and then the installer again.</p>
+<p>Tesseract is optional. Without it everything works except searching and copying the text inside images. You can add it at any time and clipo will find it.</p>
+<h3 id="linux">Linux</h3>
+<div class="table" role="region" tabindex="0" aria-label="Linux: Dependency, Used for">
+<table>
+<thead><tr><th scope="col">Dependency</th><th scope="col">Used for</th><th scope="col">Ubuntu and Debian</th><th scope="col">Fedora</th></tr></thead>
+<tbody>
+<tr><th scope="row">C compiler</th><td>Building</td><td><code>sudo apt install build-essential</code></td><td><code>sudo dnf install gcc</code></td></tr>
+<tr><th scope="row">X11 or XWayland</th><td>Reading the clipboard</td><td>Preinstalled</td><td>Preinstalled</td></tr>
+<tr><th scope="row">AppIndicator extension</th><td>Tray icon on GNOME</td><td>Included in Ubuntu. On Debian, <code>gnome-shell-extension-appindicator</code></td><td><code>gnome-shell-extension-appindicator</code></td></tr>
+<tr><th scope="row">GNOME Keyring or KWallet</th><td>Passwords</td><td>Preinstalled</td><td>Preinstalled</td></tr>
+<tr><th scope="row">Tesseract (optional)</th><td>Text in images</td><td><code>sudo apt install tesseract-ocr tesseract-ocr-spa</code></td><td><code>sudo dnf install tesseract tesseract-langpack-spa</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre tabindex="0"><code>git clone https://github.com/jesusrloza/clipo
+cd clipo
+./install.sh</code></pre>
+<p>This installs the executable in <code>~/.cargo/bin</code>, the icon, an application menu entry and a systemd service that starts clipo with each session.</p>
+<h3 id="windows">Windows</h3>
+<p>Run this in PowerShell. Rust needs the C++ build tools to link the program.</p>
+<pre tabindex="0"><code>winget install Git.Git Rustlang.Rustup
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+winget install --interactive tesseract-ocr.tesseract    # optional; tick "Spanish" under additional languages</code></pre>
+<p>Open a new terminal so it picks up the tools you just installed:</p>
+<pre tabindex="0"><code>git clone https://github.com/jesusrloza/clipo
+cd clipo
+powershell -ExecutionPolicy Bypass -File install.ps1</code></pre>
+<p>This installs the executable in <code>%USERPROFILE%\.cargo\bin</code>, a Start menu entry and a Startup entry that launches clipo with each session. Windows usually hides new icons behind the arrow next to the clock; drag clipo out to keep it visible.</p>
+<h3 id="macos">macOS</h3>
+<pre tabindex="0"><code>xcode-select --install                    # compiler and git
+brew install tesseract tesseract-lang     # optional
+git clone https://github.com/jesusrloza/clipo
+cd clipo
+./install.sh</code></pre>
+<p>This installs the executable in <code>~/.cargo/bin</code> and a LaunchAgent that starts clipo with each session. It does not add an app to Applications: open clipo from its menu bar icon or with a shortcut.</p>
+<p>macOS may ask whether clipo can read the clipboard and use the keychain. Allow both. The executable is not signed, so macOS may ask again after an update.</p>
+</section>
+
+<section aria-labelledby="shortcut">
+<h2 id="shortcut">Set a shortcut</h2>
+<p>The same shortcut opens and closes the window, and you can have more than one. None is set by default.</p>
+<h3 id="shortcut-linux">On Linux, in your desktop settings</h3>
+<p>On Wayland an app cannot listen to keys pressed in other apps, so the desktop has to own the shortcut. On GNOME, go to Settings, Keyboard, View and Customize Shortcuts, Custom Shortcuts, and add one with this command:</p>
+<pre tabindex="0"><code>/home/YOUR_USER/.cargo/bin/clipo toggle</code></pre>
+<p>If you switch between keyboard layouts, add one shortcut per layout with the same command. Some keys, such as the backtick, do not exist in the same place on all of them. KDE, Cinnamon and other desktops have a similar settings page.</p>
+<h3 id="shortcut-desktop">On Windows and macOS, in clipo</h3>
+<p>Open the window, press <kbd>Ctrl+,</kbd> and type one or more shortcuts separated by commas:</p>
+<pre tabindex="0"><code>Ctrl+Shift+Space, Alt+F9</code></pre>
+<ul>
+<li>Modifiers are <code>Ctrl</code>, <code>Alt</code> (or <code>Option</code>), <code>Shift</code> and <code>Cmd</code> (the Windows key on Windows). Except for function keys, a shortcut needs a modifier other than <code>Shift</code>.</li>
+<li>Keys are letters, digits, <code>F1</code> to <code>F24</code> and English names such as <code>Space</code>, <code>Comma</code> or <code>Backquote</code>.</li>
+<li>Shortcuts work about a second after you save them. If another program already uses one, the tray menu says so.</li>
+<li>With a Spanish keyboard on Windows, avoid <code>Ctrl+Alt</code>. It is the same as <code>AltGr</code>, which types <code>@</code> and <code>\</code>.</li>
+</ul>
+</section>
+
+<section aria-labelledby="use">
+<h2 id="use">Use the window</h2>
+<p>Copy things as usual. When you need one back, open clipo, type a few letters and press <kbd>Enter</kbd>. The window closes by itself and you paste with <kbd>Ctrl+V</kbd>.</p>
+<div class="table" role="region" tabindex="0" aria-label="Use the window: Key, Action">
+<table>
+<thead><tr><th scope="col">Key</th><th scope="col">Action</th></tr></thead>
+<tbody>
+<tr><th scope="row">Type</th><td>Search texts, aliases and the text inside images, ignoring accents and case</td></tr>
+<tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Move through the list</td></tr>
+<tr><th scope="row"><kbd>Enter</kbd> or double click</th><td>Copy</td></tr>
+<tr><th scope="row"><kbd>Ctrl+S</kbd></th><td>Save with an icon and alias, edit, or remove from saved</td></tr>
+<tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Save as a password, with user, email and URL</td></tr>
+<tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Generate a new password</td></tr>
+<tr><th scope="row"><kbd>Ctrl+Q</kbd></th><td>Make a QR code from the selected link</td></tr>
+<tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copy only the part selected with the mouse</td></tr>
+<tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>Copy the text of the selected image</td></tr>
+<tr><th scope="row"><kbd>Ctrl+H</kbd></th><td>Show or hide a password or hidden content</td></tr>
+<tr><th scope="row"><kbd>Tab</kbd></th><td>Switch between all, saved, passwords and images</td></tr>
+<tr><th scope="row"><kbd>Shift+Delete</kbd></th><td>Delete (remove saved items from saved first)</td></tr>
+<tr><th scope="row"><kbd>Ctrl+,</kbd></th><td>Settings</td></tr>
+<tr><th scope="row"><kbd>Esc</kbd></th><td>Go back or close</td></tr>
+</tbody>
+</table>
+</div>
+<p>On macOS the keys are the same, with <code>Ctrl</code>, except for copying and pasting text (<kbd>Cmd+C</kbd>, <kbd>Cmd+V</kbd>). <kbd>Shift+Backspace</kbd> also deletes.</p>
+<h3 id="labels">Labels in the window</h3>
+<p>The interface is in Spanish. These are the labels you will see most:</p>
+<div class="table" role="region" tabindex="0" aria-label="Labels in the window: In the window, Meaning">
+<table>
+<thead><tr><th scope="col">In the window</th><th scope="col">Meaning</th></tr></thead>
+<tbody>
+<tr><th scope="row">Todo, Guardados, Contraseñas, Imágenes</th><td>All, Saved, Passwords, Images</td></tr>
+<tr><th scope="row">Copiar, Guardar, Borrar</th><td>Copy, Save, Delete</td></tr>
+<tr><th scope="row">Ajustes</th><td>Settings</td></tr>
+<tr><th scope="row">Ocultar el contenido en pantalla</th><td>Hide the content on screen</td></tr>
+<tr><th scope="row">Abrir clipo, Dejar de vigilar (tray menu)</th><td>Open clipo, Stop watching</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="storage">
+<h2 id="storage">What it keeps</h2>
+<ul>
+<li>Texts of up to 1 MiB, and images. By default, the last 500 copies with no expiry, of which at most 50 are images. You can change the number of copies and days in Settings.</li>
+<li>Anything saved with <kbd>Ctrl+S</kbd> does not count towards those limits and never expires.</li>
+<li>Everything except the passwords saved with <kbd>Ctrl+P</kbd> is stored <strong>unencrypted</strong> in your home folder, readable only by your user. Hiding the content of a copy only covers it on screen. For a password, use <kbd>Ctrl+P</kbd>.</li>
+<li>clipo skips anything a password manager marks as secret with the usual signal of each system. It does record a password copied from an app that does not mark it.</li>
+</ul>
+<div class="table" role="region" tabindex="0" aria-label="What it keeps: System, History">
+<table>
+<thead><tr><th scope="col">System</th><th scope="col">History</th><th scope="col">Settings</th></tr></thead>
+<tbody>
+<tr><th scope="row">Linux</th><td><code>~/.local/share/clipo</code></td><td><code>~/.config/clipo/config</code></td></tr>
+<tr><th scope="row">Windows</th><td><code>%LOCALAPPDATA%\clipo</code></td><td><code>%LOCALAPPDATA%\clipo\config</code></td></tr>
+<tr><th scope="row">macOS</th><td><code>~/Library/Application Support/clipo</code></td><td><code>~/Library/Application Support/clipo/config</code></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="passwords">
+<h2 id="passwords">Passwords</h2>
+<p><kbd>Ctrl+P</kbd> moves the selected copy to the system keychain, which encrypts it, and deletes the unencrypted copy from the history. The keychain is GNOME Keyring or KWallet on Linux, Credential Manager on Windows and Keychain on macOS. The clipo folder keeps only a card with the name, user, email and URL.</p>
+<ul>
+<li>Passwords are always covered. The blurred characters are fake, so a screen recording reveals nothing.</li>
+<li><kbd>Enter</kbd> copies the password marked as secret, so clipo and other compatible managers leave it out of their history. The clipboard is cleared after 30 seconds unless you have copied something else.</li>
+<li><kbd>Ctrl+G</kbd> generates a 20-character password. The form lets you change the length and include symbols.</li>
+<li>Until you press <kbd>Ctrl+P</kbd>, a password you copied shows in the list as normal text.</li>
+<li>The keychain unlocks when you log in. It protects the disk, not against other programs running as your user.</li>
+<li>There is no sync or backup. Use a dedicated password manager for your important accounts.</li>
+<li>Passwords stay in the keychain after you uninstall clipo. Delete them first from the window, or later with Passwords and Keys (Linux), Credential Manager (Windows) or Keychain Access (macOS).</li>
+</ul>
+</section>
+
+<section aria-labelledby="qr">
+<h2 id="qr">QR codes</h2>
+<p><kbd>Ctrl+Q</kbd> on a link opens the designer, where you choose the shape, colors and logo. It starts as a plain black square code. <kbd>Enter</kbd> copies the QR as an image and keeps it in the history with its link. clipo remembers your last design, and <kbd>Ctrl+Q</kbd> on an existing QR lets you redo it.</p>
+<p>A profile stores shape, colors and logo under a name, so you can reuse a design with one click. The QR button next to Settings opens the profiles without needing a link. For a blue code with gold frames, choose the «Redondo» (round) shape, enter these colors and save the profile:</p>
+<div class="table" role="region" tabindex="0" aria-label="QR codes: Part, Color">
+<table>
+<thead><tr><th scope="col">Part</th><th scope="col">Color</th></tr></thead>
+<tbody>
+<tr><th scope="row">Modules (Módulos)</th><td><code>#152F4A</code></td></tr>
+<tr><th scope="row">Corner frames (Marcos)</th><td><code>#C09F77</code></td></tr>
+<tr><th scope="row">Corner centers (Centros)</th><td><code>#152F4A</code></td></tr>
+<tr><th scope="row">Background (Fondo)</th><td><code>#FFFFFF</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The logo is a PNG, JPEG or WebP file on your computer. clipo remembers its path and does not copy it.</p>
+<p>Images are 1024 × 1024 pixels. Codes use error correction level Q, which recovers 25% damage, and the logo covers at most 10%. Test one before you print many.</p>
+</section>
+
+<section aria-labelledby="ocr">
+<h2 id="ocr">Text in images</h2>
+<p>With Tesseract installed, clipo reads the text in each image so you can search for it and copy it. It reads Spanish and English, and nothing leaves your computer. Images you already had are read after you copy the next one, or when clipo restarts. Normal screenshots come out almost entirely right; code may lose a symbol.</p>
+<p>The text is stored <strong>unencrypted</strong> in a <code>.txt</code> file next to the image and is deleted with it. If a screenshot shows a password, its text will be there too. Images with hidden content do not appear when you search for their text.</p>
+</section>
+
+<section aria-labelledby="control">
+<h2 id="control">Control the service</h2>
+<p>If the icon is in the tray, clipo is watching the clipboard. Opening the window starts it if it was stopped.</p>
+<div class="table" role="region" tabindex="0" aria-label="Control the service: To, Run">
+<table>
+<thead><tr><th scope="col">To</th><th scope="col">Run</th></tr></thead>
+<tbody>
+<tr><th scope="row">Open the window</th><td><code>clipo</code></td></tr>
+<tr><th scope="row">Open it, or close it if it is open</th><td><code>clipo toggle</code></td></tr>
+<tr><th scope="row">Check whether it is running</th><td><code>clipo status</code></td></tr>
+<tr><th scope="row">Stop or start it</th><td><code>clipo stop</code>, <code>clipo start</code></td></tr>
+<tr><th scope="row">Run it in the terminal and see its messages</th><td><code>clipo stop</code>, then <code>clipo daemon</code></td></tr>
+</tbody>
+</table>
+</div>
+<div class="table" role="region" tabindex="0" aria-label="Control the service: To, Linux">
+<table>
+<thead><tr><th scope="col">To</th><th scope="col">Linux</th><th scope="col">Windows</th><th scope="col">macOS</th></tr></thead>
+<tbody>
+<tr><th scope="row">Stop it starting with the session</th><td><code>systemctl --user disable clipo</code></td><td>Settings, Apps, Startup</td><td><code>launchctl disable gui/$UID/lab.clipo</code></td></tr>
+<tr><th scope="row">See the service log</th><td><code>journalctl --user -u clipo</code></td><td>Not available</td><td>Not available</td></tr>
+<tr><th scope="row">Uninstall it and keep your data</th><td><code>./uninstall.sh</code></td><td><code>powershell -ExecutionPolicy Bypass -File uninstall.ps1</code></td><td><code>./uninstall.sh</code></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section aria-labelledby="customize">
+<h2 id="customize">Customize</h2>
+<ul>
+<li><strong>Font.</strong> Content uses FiraCode Nerd Font on Linux if it is installed, Consolas on Windows and Menlo on macOS. Settings accepts any other font on your system.</li>
+<li><strong>Logo.</strong> On Linux you can pick one of the <a href="logos.html">four logos</a> with <code>./install.sh capas</code>, <code>tabla</code>, <code>clip</code> or <code>idem</code>.</li>
+</ul>
+</section>
+</main>
+</div>
+<footer><a href="https://github.com/jesusrloza/clipo/blob/main/LICENSE">MIT license</a></footer>
+</body>
+</html>
