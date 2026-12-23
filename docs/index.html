@@ -112,7 +112,9 @@ cd clipo
 <tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Save as a password. User, email and URL are optional</td></tr>
 <tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Open the password generator, or generate another</td></tr>
 <tr><th scope="row"><kbd>Ctrl+Q</kbd></th><td>Make a QR code from the selected link</td></tr>
-<tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copy only the part selected with the mouse</td></tr>
+<tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copy only the part selected with the mouse. On a password with nothing selected, copy the password</td></tr>
+<tr><th scope="row"><kbd>Ctrl+B</kbd></th><td>Copy the user of a password, or its email if it has no user</td></tr>
+<tr><th scope="row"><kbd>Ctrl+U</kbd></th><td>Copy the URL of a password</td></tr>
 <tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>Copy the text of the selected image</td></tr>
 <tr><th scope="row"><kbd>Ctrl+H</kbd></th><td>Show or hide a password or hidden content</td></tr>
 <tr><th scope="row"><kbd>Tab</kbd></th><td>Switch between all, saved, passwords and images</td></tr>
@@ -153,6 +155,7 @@ cd clipo
 <ul>
 <li>Passwords are always covered. The blurred characters are fake, so a screen recording reveals nothing.</li>
 <li><kbd>Enter</kbd> copies the password marked as secret, so clipo and other compatible managers leave it out of their history. The clipboard is cleared after 30 seconds unless you have copied something else.</li>
+<li>To fill in a login, use the same keys as KeePassXC: <kbd>Ctrl+B</kbd> copies the user, <kbd>Ctrl+C</kbd> the password and <kbd>Ctrl+U</kbd> the URL. The account you just used moves to the top, so it is already selected when you reopen clipo. The user, email and URL are also left out of the history and cleared after 30 seconds.</li>
 <li>The Passwords tab always shows a generator. Choose the length (8 to 64), the kinds of characters and whether to avoid the ones that look alike. Copy and save (<kbd>Ctrl+Enter</kbd>) copies it and stores it without a name. Create your account with it, then come back, select it and press <kbd>Ctrl+S</kbd> to add the name, user, email or URL.</li>
 <li>When you save a password you copied, the form asks for a name. Its buttons add the user, email and URL if you want them, and the X next to each one removes it when you save.</li>
 <li>Until you press <kbd>Ctrl+P</kbd>, a password you copied shows in the list as normal text.</li>

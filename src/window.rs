@@ -675,6 +675,14 @@ impl Window {
         self.formats.borrow_mut().entry(clip.name()).or_insert_with(|| rich::read(html).map(Rc::new)).clone()
     }
 
+    /// Los datos de la contraseña seleccionada, si lo es.
+    fn login(&self) -> Option<&Login> {
+        match &self.current()?.content {
+            Content::Password(login) => Some(login),
+            _ => None,
+        }
+    }
+
     fn current(&self) -> Option<&Clip> {
         self.visible.get(self.selected).map(|&i| &self.clips[i])
     }
@@ -722,6 +730,12 @@ impl Window {
             Some(Action::EditQr)
         } else if key(Modifiers::CTRL, Key::T) {
             Some(Action::CopyImageText)
+        } else if self.login().is_some() && key(Modifiers::CTRL, Key::B) {
+            // Los mismos atajos que KeePassXC. `Ctrl+C` se mira al final de `ui`.
+            let by_email = self.login().is_some_and(|login| login.user.is_empty() && !login.email.is_empty());
+            Some(Action::CopyField(if by_email { Field::Email } else { Field::User }))
+        } else if self.login().is_some() && key(Modifiers::CTRL, Key::U) {
+            Some(Action::CopyField(Field::Url))
         } else if key(Modifiers::CTRL, Key::H) {
             Some(Action::Reveal)
         } else if key(Modifiers::CTRL, Key::Comma) {
@@ -760,20 +774,30 @@ impl Window {
                     let chosen = match &clip.content {
                         Content::Text(text) => Chosen::Text(text.clone(), clip.html.clone().filter(|_| !plain)),
                         Content::Image(_) => Chosen::Image(clip.path.clone()),
-                        Content::Password(_) => Chosen::Password(secrets::load(&clip.id())?),
+                        Content::Password(_) => {
+                            let password = secrets::load(&clip.id())?;
+                            let _ = history::touch(&clip.path); // sin esto se copia igual
+                            Chosen::Password(password)
+                        }
                     };
                     *self.chosen.borrow_mut() = Some(chosen);
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
             }
             Action::CopyField(field) => {
-                if let Some(Clip { content: Content::Password(login), .. }) = self.current() {
-                    let text = match field {
-                        Field::User => &login.user,
-                        Field::Email => &login.email,
-                        Field::Url => &login.url,
+                if let Some(Clip { content: Content::Password(login), path, .. }) = self.current() {
+                    let (text, missing) = match field {
+                        Field::User => (&login.user, tr("This password has no user", "Esta contraseña no tiene usuario")),
+                        Field::Email => (&login.email, tr("This password has no email", "Esta contraseña no tiene correo")),
+                        Field::Url => (&login.url, tr("This password has no URL", "Esta contraseña no tiene URL")),
                     };
-                    *self.chosen.borrow_mut() = Some(Chosen::Text(text.clone(), None));
+                    if text.is_empty() {
+                        self.message = Some(missing.into());
+                        return Ok(());
+                    }
+                    // La cuenta queda la primera y el dato no entra en el historial: al volver, `Ctrl+C` da su contraseña.
+                    let _ = history::touch(path);
+                    *self.chosen.borrow_mut() = Some(Chosen::Password(text.clone()));
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
             }
@@ -1257,13 +1281,19 @@ impl Window {
                     (Field::Email, tr("Email", "Correo"), &login.email),
                     (Field::Url, "URL", &login.url),
                 ] {
+                    let key = match field {
+                        Field::User => " (Ctrl+B)",
+                        Field::Email if login.user.is_empty() => " (Ctrl+B)",
+                        Field::Email => "",
+                        Field::Url => " (Ctrl+U)",
+                    };
                     if value.is_empty() {
                         continue;
                     }
                     ui.add_space(8.0);
                     ui.label(RichText::new(name).color(MUTED).size(13.0));
                     ui.horizontal(|ui| {
-                        if icon_button(ui, Icon::Copy, &format!("{} {name}", tr("Copy", "Copiar"))).clicked() {
+                        if icon_button(ui, Icon::Copy, &format!("{} {name}{key}", tr("Copy", "Copiar"))).clicked() {
                             action = Some(Action::CopyField(field));
                         }
                         ui.add(egui::Label::new(RichText::new(value).size(15.5)).truncate());
@@ -1367,7 +1397,7 @@ impl Window {
         }
         ui.add_space(6.0);
         ui.horizontal(|ui| {
-            if primary_button(ui, tr("Copy and save", "Copiar y guardar")).clicked() {
+            if primary_button(ui, tr("Copy and save", "Copiar y guardar")).on_hover_text("Ctrl+Enter").clicked() {
                 action = Some(Action::CopyGenerated);
             }
             let later = tr("Add the name, user or URL later with Ctrl+S.", "Añade después el nombre, usuario o URL con Ctrl+S.");
@@ -1771,7 +1801,16 @@ impl Window {
                 keys.retain(|(key, _)| *key != "Ctrl+P");
             }
             if matches!(self.pane, Pane::Preview) {
-                if self.tab == Tab::Passwords {
+                if let Some(login) = self.login() {
+                    keys = vec![("Ctrl+C", tr("Password", "Contraseña"))];
+                    if !login.user.is_empty() || !login.email.is_empty() {
+                        keys.push(("Ctrl+B", tr("User", "Usuario")));
+                    }
+                    if !login.url.is_empty() {
+                        keys.push(("Ctrl+U", "URL"));
+                    }
+                    keys.push(("Ctrl+S", tr("Edit", "Editar")));
+                } else if self.tab == Tab::Passwords {
                     keys.push(("Ctrl+Enter", tr("Copy new", "Copiar nueva")));
                 } else if self.current().is_some_and(|clip| clip.link().is_some()) {
                     keys.push(("Ctrl+Q", "QR"));
@@ -1805,7 +1844,6 @@ impl Window {
     }
 }
 
-/// Botón de una opción entre varias. Devuelve si se ha elegido.
 /// Texto con su formato. Los colores del original no se usan: sobre fondo oscuro muchos no se leerían.
 fn formatted(ui: &mut egui::Ui, rich: &Rich) {
     ui.spacing_mut().item_spacing.y = 3.0;
@@ -1874,6 +1912,7 @@ fn recipe_controls(ui: &mut egui::Ui, recipe: &mut Recipe) -> bool {
     changed
 }
 
+/// Botón de una opción entre varias. Devuelve si se ha elegido.
 fn choice(ui: &mut egui::Ui, text: egui::WidgetText, chosen: bool) -> bool {
     let name = text.text().trim().to_string();
     let button = Button::new(text).fill(if chosen { ACCENT_SOFT } else { CHIP });
@@ -1950,6 +1989,15 @@ impl eframe::App for Window {
             generator.or(shown.inner)
         });
         action = action.or(pane.inner);
+        // `Ctrl+C` copia lo seleccionado con el ratón o en el buscador; si no hay nada, la contraseña.
+        if matches!(self.pane, Pane::Preview)
+            && self.login().is_some()
+            && ui.input(|i| i.events.contains(&egui::Event::Copy))
+            && !ctx.plugin::<egui::text_selection::LabelSelectionState>().lock().has_selection()
+            && !ctx.output(|o| o.commands.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(_))))
+        {
+            action = Some(Action::Copy);
+        }
 
         if let Some(action) = action {
             if let Err(e) = self.apply(&ctx, action) {

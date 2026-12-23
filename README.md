@@ -99,6 +99,7 @@ The guide has the exact commands for each system.
 | `Ctrl+S` | Save with an icon and alias |
 | `Ctrl+P` | Save as a password |
 | `Ctrl+G` | Open the password generator |
+| `Ctrl+C`, `Ctrl+B`, `Ctrl+U` | Copy the password, user or URL of the selected account |
 | `Ctrl+Q` | Make a QR code from the selected link |
 | `Ctrl+T` | Copy the text of the selected image |
 | `Tab` | Switch between all, saved, passwords and images |

@@ -112,7 +112,9 @@ cd clipo
 <tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Guardar como contraseña. Usuario, correo y URL son opcionales</td></tr>
 <tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Abrir el generador de contraseñas, o generar otra</td></tr>
 <tr><th scope="row"><kbd>Ctrl+Q</kbd></th><td>Crear un QR con el enlace seleccionado</td></tr>
-<tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copiar solo el trozo seleccionado con el ratón</td></tr>
+<tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copiar solo el trozo seleccionado con el ratón. En una contraseña, si no hay nada seleccionado, copia la contraseña</td></tr>
+<tr><th scope="row"><kbd>Ctrl+B</kbd></th><td>Copiar el usuario de una contraseña, o su correo si no tiene usuario</td></tr>
+<tr><th scope="row"><kbd>Ctrl+U</kbd></th><td>Copiar la URL de una contraseña</td></tr>
 <tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>Copiar el texto de la imagen seleccionada</td></tr>
 <tr><th scope="row"><kbd>Ctrl+H</kbd></th><td>Mostrar u ocultar una contraseña o un contenido oculto</td></tr>
 <tr><th scope="row"><kbd>Tab</kbd></th><td>Cambiar entre Todo, Guardados, Contraseñas e Imágenes</td></tr>
@@ -153,6 +155,7 @@ cd clipo
 <ul>
 <li>Las contraseñas salen siempre tapadas. Lo desenfocado son letras falsas, así que una grabación de pantalla no revela nada.</li>
 <li><kbd>Enter</kbd> copia la contraseña marcada como secreta, para que ni clipo ni otros gestores compatibles la guarden en su historial. El portapapeles se vacía a los 30 segundos, salvo que hayas copiado otra cosa.</li>
+<li>Para iniciar sesión, usa las mismas teclas que en KeePassXC: <kbd>Ctrl+B</kbd> copia el usuario, <kbd>Ctrl+C</kbd> la contraseña y <kbd>Ctrl+U</kbd> la URL. La cuenta que acabas de usar pasa al primer lugar, así que ya está seleccionada al reabrir clipo. El usuario, el correo y la URL tampoco entran en el historial y se borran a los 30 segundos.</li>
 <li>La pestaña Contraseñas muestra siempre un generador. Eliges la longitud (de 8 a 64), los tipos de carácter y si evita los que se confunden. Copiar y guardar (<kbd>Ctrl+Enter</kbd>) la copia y la conserva sin nombre. Crea tu cuenta con ella y vuelve después: selecciónala y pulsa <kbd>Ctrl+S</kbd> para añadir el nombre, el usuario, el correo o la URL.</li>
 <li>Al guardar una contraseña que copiaste, el formulario pide un nombre. Sus botones añaden el usuario, el correo y la URL si los quieres, y la X junto a cada uno lo quita al guardar.</li>
 <li>Hasta que pulsas <kbd>Ctrl+P</kbd>, una contraseña copiada se ve en la lista como un texto normal.</li>

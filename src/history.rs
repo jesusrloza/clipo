@@ -109,7 +109,8 @@ fn add(dir: &Path, name: String, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-fn touch(path: &Path) -> io::Result<()> {
+/// La pone la primera, como recién copiada.
+pub fn touch(path: &Path) -> io::Result<()> {
     // Windows no deja cambiar la fecha de un archivo abierto solo para leer.
     OpenOptions::new().write(true).open(path)?.set_modified(SystemTime::now())
 }
