@@ -7,9 +7,13 @@ mod history;
 mod kind;
 mod lang;
 mod ocr;
+#[cfg(target_os = "linux")]
+#[path = "offer_linux.rs"]
+mod offer;
 #[cfg(not(target_os = "linux"))]
 mod pasteboard;
 mod qr;
+mod rich;
 mod secrets;
 mod service;
 #[cfg(not(target_os = "linux"))]

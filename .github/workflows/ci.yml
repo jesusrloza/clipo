@@ -40,6 +40,7 @@ jobs:
           cargo build --locked
           export XDG_RUNTIME_DIR=$(mktemp -d) PATH="$PWD/target/debug:$PATH"
           dbus-run-session -- xvfb-run -a bash -ec '
+            cargo test --locked offer -- --ignored
             clipo start
             printf "hola desde CI" | xclip -selection clipboard
             sleep 2

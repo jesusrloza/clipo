@@ -31,9 +31,10 @@ If you know Ditto or CopyQ, you already know the idea.
 
 | | |
 |---|---|
-| **Search everything** | Texts, aliases, links and the words inside images, ignoring accents and case |
+| **Search everything** | Texts, aliases, links, password details and the words inside images, ignoring accents, case and a typo in names |
 | **Keep passwords safe** | Saved in the system keychain, covered on screen and cleared from the clipboard after 30 seconds |
-| **Generate passwords** | Random, from 8 characters up, without letters that look alike |
+| **Keep the format** | Bold, lists and links are shown in the preview and pasted as they were, or as plain text if you prefer |
+| **Generate passwords** | From 8 to 64 characters, choosing the kinds of characters and avoiding the ones that look alike. Copying one also saves it, and you add the details later |
 | **Read images** | Screenshots become searchable text you can copy, using Tesseract on your computer (optional) |
 | **Make QR codes** | From any copied link, with your own shapes, colors and logo, saved as reusable profiles |
 | **Save snippets** | Give what you reuse an icon and an alias, and it never expires |
@@ -93,10 +94,11 @@ The guide has the exact commands for each system.
 | Key | Action |
 |---|---|
 | Type | Search |
-| `Enter` | Copy and close |
+| `Enter` | Copy, with its format if it had one, and close |
+| `Shift+Enter` | Copy without format |
 | `Ctrl+S` | Save with an icon and alias |
 | `Ctrl+P` | Save as a password |
-| `Ctrl+G` | Generate a password |
+| `Ctrl+G` | Open the password generator |
 | `Ctrl+Q` | Make a QR code from the selected link |
 | `Ctrl+T` | Copy the text of the selected image |
 | `Tab` | Switch between all, saved, passwords and images |

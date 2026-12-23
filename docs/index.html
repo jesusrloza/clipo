@@ -104,12 +104,13 @@ cd clipo
 <table>
 <thead><tr><th scope="col">Key</th><th scope="col">Action</th></tr></thead>
 <tbody>
-<tr><th scope="row">Type</th><td>Search texts, aliases and the text inside images, ignoring accents and case</td></tr>
+<tr><th scope="row">Type</th><td>Search texts, aliases, password details and the text inside images, ignoring accents and case. Words can go in any order. If nothing matches, names and details with one typo are shown</td></tr>
 <tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Move through the list</td></tr>
-<tr><th scope="row"><kbd>Enter</kbd> or double click</th><td>Copy</td></tr>
+<tr><th scope="row"><kbd>Enter</kbd> or double click</th><td>Copy, with its format if it had one</td></tr>
+<tr><th scope="row"><kbd>Shift+Enter</kbd></th><td>Copy without format</td></tr>
 <tr><th scope="row"><kbd>Ctrl+S</kbd></th><td>Save with an icon and alias, edit, or remove from saved</td></tr>
-<tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Save as a password, with user, email and URL</td></tr>
-<tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Generate a new password</td></tr>
+<tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Save as a password. User, email and URL are optional</td></tr>
+<tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Open the password generator, or generate another</td></tr>
 <tr><th scope="row"><kbd>Ctrl+Q</kbd></th><td>Make a QR code from the selected link</td></tr>
 <tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copy only the part selected with the mouse</td></tr>
 <tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>Copy the text of the selected image</td></tr>
@@ -128,6 +129,7 @@ cd clipo
 <section aria-labelledby="storage">
 <h2 id="storage">What it keeps</h2>
 <ul>
+<li>The format of a text, such as bold, lists and links, if it takes up to 1 MiB. The preview shows it without the original colors and sizes, but pasting uses the original. It is stored unencrypted in an <code>.html</code> file next to the text and is deleted with it.</li>
 <li>Texts of up to 1 MiB, and images. By default, the last 500 copies with no expiry, of which at most 50 are images. You can change the number of copies and days in Settings.</li>
 <li>Anything saved with <kbd>Ctrl+S</kbd> does not count towards those limits and never expires.</li>
 <li>Everything except the passwords saved with <kbd>Ctrl+P</kbd> is stored <strong>unencrypted</strong> in your home folder, readable only by your user. Hiding the content of a copy only covers it on screen. For a password, use <kbd>Ctrl+P</kbd>.</li>
@@ -151,7 +153,8 @@ cd clipo
 <ul>
 <li>Passwords are always covered. The blurred characters are fake, so a screen recording reveals nothing.</li>
 <li><kbd>Enter</kbd> copies the password marked as secret, so clipo and other compatible managers leave it out of their history. The clipboard is cleared after 30 seconds unless you have copied something else.</li>
-<li><kbd>Ctrl+G</kbd> generates a 20-character password. The form lets you change the length and include symbols.</li>
+<li>The Passwords tab always shows a generator. Choose the length (8 to 64), the kinds of characters and whether to avoid the ones that look alike. Copy and save (<kbd>Ctrl+Enter</kbd>) copies it and stores it without a name. Create your account with it, then come back, select it and press <kbd>Ctrl+S</kbd> to add the name, user, email or URL.</li>
+<li>When you save a password you copied, the form asks for a name. Its buttons add the user, email and URL if you want them, and the X next to each one removes it when you save.</li>
 <li>Until you press <kbd>Ctrl+P</kbd>, a password you copied shows in the list as normal text.</li>
 <li>The keychain unlocks when you log in. It protects the disk, not against other programs running as your user.</li>
 <li>There is no sync or backup. Use a dedicated password manager for your important accounts.</li>

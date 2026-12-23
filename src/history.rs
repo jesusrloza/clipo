@@ -3,7 +3,7 @@
 //! recorta, junto a un `.meta` con su icono, su alias y si se oculta. De una contraseña solo hay aquí una ficha
 //! `.pass` con usuario, correo y URL; la contraseña está en el llavero (`secrets.rs`), con el mismo nombre.
 //! Un QR hecho aquí es una imagen más, con su enlace en un `.qr` al lado. El texto que se
-//! lee en una imagen (`ocr.rs`) va igual, en un `.txt`.
+//! lee en una imagen (`ocr.rs`) va igual, en un `.txt`, y el formato de un texto, en un `.html`.
 use crate::config::{Config, folder};
 use image::{ImageFormat, RgbaImage};
 use std::fs::{self, DirBuilder, File, OpenOptions};
@@ -46,6 +46,8 @@ pub struct Clip {
     pub label: Option<Label>,
     /// Texto leído en la imagen; `None` si no es una imagen o aún no se ha leído.
     pub image_text: Option<String>,
+    /// El texto con su formato, si lo tenía al copiarlo.
+    pub html: Option<String>,
 }
 
 pub fn open() -> io::Result<PathBuf> {
@@ -58,8 +60,19 @@ pub fn open() -> io::Result<PathBuf> {
     Ok(dir)
 }
 
-pub fn add_text(dir: &Path, text: &str) -> io::Result<()> {
-    add(dir, format!("{:016x}", hash(text)), text.as_bytes())
+/// Sin `html` se conserva el formato que ya tuviera: es lo que pasa al copiar desde clipo sin él.
+pub fn add_text(dir: &Path, text: &str, html: Option<&str>) -> io::Result<()> {
+    let name = format!("{:016x}", hash(text));
+    if let Some(html) = html {
+        write(&place(dir, &name).with_extension("html"), html.as_bytes())?;
+    }
+    add(dir, name, text.as_bytes())
+}
+
+/// Donde está o irá una copia: entre las guardadas, si ya lo estaba.
+fn place(dir: &Path, name: &str) -> PathBuf {
+    let saved = dir.join(SAVED).join(name);
+    if saved.exists() { saved } else { dir.join(name) }
 }
 
 pub fn add_image(dir: &Path, png: &[u8]) -> io::Result<()> {
@@ -70,8 +83,7 @@ pub fn add_image(dir: &Path, png: &[u8]) -> io::Result<()> {
 pub fn add_qr(dir: &Path, picture: &RgbaImage, link: &str) -> io::Result<PathBuf> {
     let png = encode_png(picture)?;
     let name = format!("{:016x}.png", hash(&png[..]));
-    let saved = dir.join(SAVED).join(&name);
-    let path = if saved.exists() { saved } else { dir.join(&name) };
+    let path = place(dir, &name);
     write(&path.with_extension("qr"), link.as_bytes())?;
     add(dir, name, &png)?;
     Ok(path)
@@ -154,7 +166,8 @@ pub fn list(dir: &Path) -> io::Result<Vec<Clip>> {
         };
         let label = path.parent()?.ends_with(SAVED).then(|| read_label(&path));
         let image_text = is_image(&path).then(|| fs::read_to_string(path.with_extension("txt")).ok()).flatten();
-        Some(Clip { path, content, copied, label, image_text })
+        let html = matches!(content, Content::Text(_)).then(|| fs::read_to_string(path.with_extension("html")).ok()).flatten();
+        Some(Clip { path, content, copied, label, image_text, html })
     };
     Ok(files.into_iter().filter_map(clip).collect())
 }
@@ -235,12 +248,13 @@ pub fn remove(path: &Path) -> io::Result<()> {
     remove_file(path)?;
     remove_file(&path.with_extension("meta"))?;
     remove_file(&path.with_extension("txt"))?;
+    remove_file(&path.with_extension("html"))?;
     remove_file(&path.with_extension("qr"))
 }
 
-/// Mueve una copia, con su enlace o su texto si es una imagen.
+/// Mueve una copia, con su enlace o su texto si es una imagen, o con su formato.
 fn rename(from: &Path, to: &Path) -> io::Result<()> {
-    for extension in ["qr", "txt"] {
+    for extension in ["qr", "txt", "html"] {
         match fs::rename(from.with_extension(extension), to.with_extension(extension)) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
             _ => {}
@@ -296,7 +310,7 @@ mod tests {
     }
 
     fn add(dir: &Path, text: &str) {
-        add_text(dir, text).unwrap();
+        add_text(dir, text, None).unwrap();
         sleep(Duration::from_millis(10)); // la fecha del archivo tiene precisión de milisegundos
     }
 
@@ -361,6 +375,26 @@ mod tests {
         assert_eq!(list(&dir).unwrap()[0].label, None);
         assert_eq!(texts(&dir), ["prompt", "otra"]);
         assert_eq!(fs::read_dir(dir.join(SAVED)).unwrap().count(), 0);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn format_follows_its_text() {
+        let dir = test_dir("html");
+        let html = |dir: &Path| list(dir).unwrap()[0].html.clone();
+        add_text(&dir, "hola", Some("<b>hola</b>")).unwrap();
+        add(&dir, "hola"); // copiada sin formato: no lo pierde
+        assert_eq!(html(&dir).as_deref(), Some("<b>hola</b>"));
+
+        let label = Label { icon: "bot".into(), alias: "x".into(), hidden: false };
+        keep(&dir, &list(&dir).unwrap()[0].path, &label).unwrap();
+        assert_eq!(html(&dir).as_deref(), Some("<b>hola</b>"));
+        add_text(&dir, "hola", Some("<i>hola</i>")).unwrap();
+        assert_eq!((list(&dir).unwrap().len(), html(&dir).as_deref()), (1, Some("<i>hola</i>")));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1); // solo la carpeta de guardados
+
+        keep_password(&dir, &new_password_id(), Some(&list(&dir).unwrap()[0].path), &label, &Login::default()).unwrap();
+        assert!(fs::read_dir(dir.join(SAVED)).unwrap().all(|f| f.unwrap().path().extension().is_some_and(|e| e != "html")));
         fs::remove_dir_all(&dir).unwrap();
     }
 

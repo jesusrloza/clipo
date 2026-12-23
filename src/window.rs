@@ -1,6 +1,10 @@
 use crate::config::{self, Config};
 use crate::history::{self, Clip, Content, Label, Login};
 use crate::lang::tr;
+#[cfg(target_os = "linux")]
+use crate::offer;
+use crate::rich::{self, Rich};
+use crate::secrets::Recipe;
 use crate::theme::{
     self, ACCENT, ACCENT_SOFT, BACKGROUND, BORDER, CHIP, MUTED, SURFACE, TEXT, icon_button, icons, primary_button,
 };
@@ -147,8 +151,8 @@ struct PasswordForm {
     login: Login,
     password: String,
     show: bool,
-    length: usize,
-    symbols: bool,
+    /// Campos opcionales a la vista: usuario, correo y URL.
+    shown: [bool; 3],
     confirm_delete: bool,
 }
 
@@ -163,13 +167,17 @@ enum Field {
 enum Action {
     Select(usize),
     Copy,
+    /// Sin formato.
+    CopyPlain,
     Delete,
     CopyField(Field),
     CopyImageText,
     EditLabel,
     EditPassword,
     DeletePassword,
+    /// Lleva al generador o, si ya está a la vista, genera otra.
     Generate,
+    CopyGenerated,
     EditQr,
     QrProfiles,
     PickLogo,
@@ -185,7 +193,8 @@ enum Action {
 }
 
 enum Chosen {
-    Text(String),
+    /// Con su HTML, para pegarlo con formato.
+    Text(String, Option<String>),
     Password(String),
     Image(PathBuf),
 }
@@ -210,14 +219,20 @@ struct Window {
     revealed: bool,
     /// La contraseña seleccionada, solo mientras está a la vista.
     password: Option<String>,
+    /// La que ofrece el generador; vacía hasta que se ve.
+    generated: String,
+    recipe: Recipe,
     had_focus: bool,
     message: Option<String>,
+    /// Formato ya leído de cada copia, para no repetirlo en cada fotograma.
+    formats: RefCell<HashMap<OsString, Option<Rc<Rich>>>>,
     pictures: HashMap<OsString, (TextureHandle, [u32; 2])>,
     incoming: (Sender<Picture>, Receiver<Picture>),
     chosen: Rc<RefCell<Option<Chosen>>>,
     /// Lo seleccionado con el ratón y copiado con Ctrl+C.
     copied: Receiver<String>,
     /// Dueño de lo copiado desde un formulario.
+    #[cfg(not(target_os = "linux"))]
     clipboard: Option<arboard::Clipboard>,
 }
 
@@ -273,16 +288,8 @@ pub fn run(dir: PathBuf) -> Result<(), Box<dyn Error>> {
 #[cfg(target_os = "linux")]
 fn copy(chosen: Chosen) -> Result<(), Box<dyn Error>> {
     match chosen {
-        Chosen::Text(text) => arboard::Clipboard::new()?.set().wait().text(text)?,
-        Chosen::Password(text) => {
-            let mut clipboard = arboard::Clipboard::new()?;
-            private(clipboard.set()).wait_until(Instant::now() + PASSWORD_LIFETIME).text(&text)?;
-            // Si mientras tanto se copió otra cosa, no se toca. Vaciarlo antes de salir importa: GNOME conserva
-            // lo último que tuvo el portapapeles cuando muere su dueño.
-            if clipboard.get_text().is_ok_and(|current| current == text) {
-                clipboard.clear()?;
-            }
-        }
+        Chosen::Text(text, html) => offer::text(&text, html.as_deref(), false, None)?,
+        Chosen::Password(text) => offer::text(&text, None, true, Some(Instant::now() + PASSWORD_LIFETIME))?,
         Chosen::Image(path) => arboard::Clipboard::new()?.set().wait().image(load_image(&path)?)?,
     }
     Ok(())
@@ -294,7 +301,8 @@ fn copy(chosen: Chosen) -> Result<(), Box<dyn Error>> {
 fn copy(chosen: Chosen) -> Result<(), Box<dyn Error>> {
     let mut clipboard = arboard::Clipboard::new()?;
     match chosen {
-        Chosen::Text(text) => clipboard.set_text(text)?,
+        Chosen::Text(text, Some(html)) => clipboard.set().html(html, Some(text))?,
+        Chosen::Text(text, None) => clipboard.set_text(text)?,
         Chosen::Password(text) => {
             private(clipboard.set()).text(text)?;
             let count = crate::pasteboard::change_count().to_string();
@@ -315,6 +323,7 @@ pub fn forget(count: i64) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
 /// Con la marca de secreto, ni clipo ni otros gestores lo guardan en su historial.
 pub fn private(set: arboard::Set) -> arboard::Set {
     #[cfg(windows)]
@@ -344,23 +353,53 @@ fn fold(text: &str) -> String {
     text.to_lowercase().chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c)).map(plain).collect()
 }
 
-fn matches(clip: &Clip, tab: Tab, query: &str) -> bool {
+/// Si `word` aparece en el texto con una errata como mucho: una letra de más, de menos o cambiada.
+fn nearly(text: &str, word: &str) -> bool {
+    let word: Vec<char> = word.chars().collect();
+    // Erratas mínimas para cada comienzo de la palabra, si acaba justo en esta letra del texto.
+    let mut errors: Vec<usize> = (0..=word.len()).collect();
+    text.chars().any(|letter| {
+        let mut diagonal = 0;
+        for i in 1..=word.len() {
+            let change = diagonal + usize::from(word[i - 1] != letter);
+            diagonal = errors[i];
+            errors[i] = change.min(errors[i] + 1).min(errors[i - 1] + 1);
+        }
+        errors[word.len()] <= 1
+    })
+}
+
+/// Cada palabra de `query` tiene que estar en algún campo. Con `typos` vale una errata en las largas, pero solo en los
+/// nombres y datos: en los textos copiados saldría cualquier cosa.
+fn matches(clip: &Clip, tab: Tab, query: &str, typos: bool) -> bool {
     let in_tab = match tab {
         Tab::All => true,
         Tab::Saved => clip.label.is_some(),
         Tab::Images => matches!(clip.content, Content::Image(_)),
         Tab::Passwords => matches!(clip.content, Content::Password(_)),
     };
-    let contains = |text: &str| fold(text).contains(query);
+    if !in_tab || query.is_empty() {
+        return in_tab;
+    }
     let label = clip.label.as_ref();
-    in_tab
-        && (query.is_empty()
-            || label.is_some_and(|l| contains(&l.alias))
-            || matches!(&clip.content, Content::Password(l) if contains(&l.user) || contains(&l.email) || contains(&l.url))
-            || matches!(&clip.content, Content::Image(Some(link)) if contains(link))
-            // Lo oculto no se delata al buscar su contenido.
-            || !label.is_some_and(|l| l.hidden)
-                && (matches!(&clip.content, Content::Text(text) if contains(text)) || clip.image_text.as_deref().is_some_and(contains)))
+    let mut names: Vec<&str> = label.map(|l| l.alias.as_str()).into_iter().collect();
+    let mut texts = Vec::new();
+    match &clip.content {
+        Content::Password(login) => names.extend([login.user.as_str(), &login.email, &login.url]),
+        Content::Image(link) => names.extend(link.as_deref()),
+        Content::Text(text) => texts.push(text.as_str()),
+    }
+    texts.extend(clip.image_text.as_deref());
+    // Lo oculto no se delata al buscar su contenido.
+    if label.is_some_and(|l| l.hidden) {
+        texts.clear();
+    }
+    let names: Vec<String> = names.into_iter().map(fold).collect();
+    let texts: Vec<String> = texts.into_iter().map(fold).collect();
+    query.split_whitespace().all(|word| {
+        names.iter().chain(&texts).any(|text| text.contains(word))
+            || typos && word.chars().count() >= 5 && names.iter().any(|name| nearly(name, word))
+    })
 }
 
 /// Primera parte del texto en una sola línea.
@@ -449,7 +488,7 @@ impl Clip {
             (Some(label), _) if !label.alias.is_empty() => (label.alias.clone(), true),
             (_, Content::Password(login)) => {
                 let known = [&login.url, &login.user, &login.email].into_iter().find(|field| !field.is_empty());
-                (known.cloned().unwrap_or(tr("Password", "Contraseña").into()), true)
+                (known.cloned().unwrap_or(tr("Unnamed password", "Contraseña sin nombre").into()), true)
             }
             _ if self.hidden() => ("••••••••".into(), true),
             (_, Content::Image(None)) => (tr("Image", "Imagen").into(), true),
@@ -469,8 +508,7 @@ impl PasswordForm {
             login: Login::default(),
             password: String::new(),
             show: false,
-            length: 20,
-            symbols: true,
+            shown: [false; 3],
             confirm_delete: false,
         }
     }
@@ -514,16 +552,30 @@ impl Window {
     fn copy_selection(&mut self, ctx: &egui::Context, text: String) -> Result<(), arboard::Error> {
         if matches!(self.pane, Pane::Preview) {
             let secret = matches!(self.current(), Some(Clip { content: Content::Password(_), .. }));
-            *self.chosen.borrow_mut() = Some(if secret { Chosen::Password(text) } else { Chosen::Text(text) });
+            *self.chosen.borrow_mut() = Some(if secret { Chosen::Password(text) } else { Chosen::Text(text, None) });
             ctx.send_viewport_cmd(ViewportCommand::Close);
             return Ok(());
         }
-        let clipboard = match &mut self.clipboard {
-            Some(clipboard) => clipboard,
-            empty => empty.insert(arboard::Clipboard::new()?),
-        };
-        let set = clipboard.set();
-        if matches!(self.pane, Pane::Password(_)) { private(set).text(text) } else { set.text(text) }
+        let secret = matches!(self.pane, Pane::Password(_));
+        #[cfg(target_os = "linux")]
+        {
+            // Lo entrega un hilo mientras la ventana siga abierta.
+            std::thread::spawn(move || {
+                if let Err(e) = offer::text(&text, None, secret, None) {
+                    eprintln!("clipo: {}: {e}", tr("could not copy it", "no pude copiarlo"));
+                }
+            });
+            Ok(())
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            let clipboard = match &mut self.clipboard {
+                Some(clipboard) => clipboard,
+                empty => empty.insert(arboard::Clipboard::new()?),
+            };
+            let set = clipboard.set();
+            if secret { private(set).text(text) } else { set.text(text) }
+        }
     }
 
     fn new(dir: PathBuf, chosen: Rc<RefCell<Option<Chosen>>>, ctx: &egui::Context) -> io::Result<Self> {
@@ -551,12 +603,16 @@ impl Window {
             pane: Pane::Preview,
             revealed: false,
             password: None,
+            generated: String::new(),
+            recipe: Recipe::default(),
             had_focus: false,
             message,
+            formats: RefCell::default(),
             pictures: HashMap::new(),
             incoming: channel(),
             chosen,
             copied,
+            #[cfg(not(target_os = "linux"))]
             clipboard: None,
         };
         window.reload(ctx, None)?;
@@ -571,6 +627,7 @@ impl Window {
     /// Vuelve a leer el historial y deja seleccionada la copia `keep`, si sigue a la vista.
     fn reload(&mut self, ctx: &egui::Context, keep: Option<OsString>) -> io::Result<()> {
         self.clips = history::list(&self.dir)?;
+        self.formats.borrow_mut().clear();
         self.filter();
         if let Some(position) = self.visible.iter().position(|&i| Some(self.clips[i].name()) == keep) {
             self.selected = position;
@@ -598,7 +655,11 @@ impl Window {
 
     fn filter(&mut self) {
         let query = fold(&self.query);
-        self.visible = (0..self.clips.len()).filter(|&i| matches(&self.clips[i], self.tab, &query)).collect();
+        let find = |typos| (0..self.clips.len()).filter(|&i| matches(&self.clips[i], self.tab, &query, typos)).collect();
+        self.visible = find(false);
+        if self.visible.is_empty() {
+            self.visible = find(true);
+        }
         self.selected = self.selected.min(self.visible.len().saturating_sub(1));
         self.cover();
     }
@@ -606,6 +667,12 @@ impl Window {
     fn cover(&mut self) {
         self.revealed = false;
         self.password = None;
+    }
+
+    /// El formato de una copia, si tiene alguno que se note y está a la vista.
+    fn format(&self, clip: &Clip) -> Option<Rc<Rich>> {
+        let html = clip.html.as_ref().filter(|_| !clip.hidden() || self.revealed)?;
+        self.formats.borrow_mut().entry(clip.name()).or_insert_with(|| rich::read(html).map(Rc::new)).clone()
     }
 
     fn current(&self) -> Option<&Clip> {
@@ -626,8 +693,6 @@ impl Window {
                 Some(if naming { Action::SaveProfile } else { Action::Submit })
             } else if matches!(self.pane, Pane::Label { .. }) && key(Modifiers::CTRL, Key::P) {
                 Some(Action::EditPassword)
-            } else if matches!(self.pane, Pane::Password(_)) && key(Modifiers::CTRL, Key::G) {
-                Some(Action::Generate)
             } else {
                 key(Modifiers::NONE, Key::Escape).then_some(Action::Back)
             };
@@ -635,6 +700,10 @@ impl Window {
         let tab = TABS.iter().position(|t| t.0 == self.tab).unwrap_or(0);
         if key(Modifiers::NONE, Key::Escape) {
             Some(Action::Back)
+        } else if self.tab == Tab::Passwords && !self.generated.is_empty() && key(Modifiers::CTRL, Key::Enter) {
+            Some(Action::CopyGenerated)
+        } else if key(Modifiers::SHIFT, Key::Enter) {
+            Some(Action::CopyPlain)
         } else if key(Modifiers::NONE, Key::Enter) {
             Some(Action::Copy)
         } else if key(Modifiers::CTRL | Modifiers::SHIFT, Key::Delete)
@@ -675,8 +744,7 @@ impl Window {
         if matches!(
             action,
             Action::EditLabel | Action::EditPassword | Action::EditQr | Action::QrProfiles | Action::Settings | Action::Clear
-        ) || matches!((action, &self.pane), (Action::Generate, Pane::Preview))
-        {
+        ) {
             // El buscador suelta el foco; si no, se quedaría con lo que se escriba en el formulario.
             ctx.memory_mut(|m| m.focused().inspect(|&id| m.surrender_focus(id)));
         }
@@ -686,10 +754,11 @@ impl Window {
                 self.cover();
                 self.pane = Pane::Preview;
             }
-            Action::Copy => {
+            Action::Copy | Action::CopyPlain => {
+                let plain = matches!(action, Action::CopyPlain);
                 if let Some(clip) = self.current() {
                     let chosen = match &clip.content {
-                        Content::Text(text) => Chosen::Text(text.clone()),
+                        Content::Text(text) => Chosen::Text(text.clone(), clip.html.clone().filter(|_| !plain)),
                         Content::Image(_) => Chosen::Image(clip.path.clone()),
                         Content::Password(_) => Chosen::Password(secrets::load(&clip.id())?),
                     };
@@ -704,13 +773,13 @@ impl Window {
                         Field::Email => &login.email,
                         Field::Url => &login.url,
                     };
-                    *self.chosen.borrow_mut() = Some(Chosen::Text(text.clone()));
+                    *self.chosen.borrow_mut() = Some(Chosen::Text(text.clone(), None));
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
             }
             Action::CopyImageText => {
                 if let Some(text) = self.current().and_then(Clip::shown_text) {
-                    *self.chosen.borrow_mut() = Some(Chosen::Text(text.into()));
+                    *self.chosen.borrow_mut() = Some(Chosen::Text(text.into(), None));
                     ctx.send_viewport_cmd(ViewportCommand::Close);
                 }
             }
@@ -726,13 +795,20 @@ impl Window {
             },
             Action::EditPassword => self.pane = Pane::Password(self.password_form()?),
             Action::Generate => {
-                if let Pane::Password(form) = &mut self.pane {
-                    form.password = secrets::generate(form.length, form.symbols)?;
+                if self.tab == Tab::Passwords {
+                    self.generated = secrets::generate(&self.recipe)?;
                 } else {
-                    let mut form = PasswordForm::new();
-                    form.password = secrets::generate(form.length, form.symbols)?;
-                    self.pane = Pane::Password(form);
+                    self.apply(ctx, Action::Tab(Tab::Passwords))?;
                 }
+            }
+            // Se guarda sin datos: el nombre, el usuario o la URL se completan después, con la cuenta ya creada.
+            Action::CopyGenerated => {
+                let id = history::new_password_id();
+                let label = Label { icon: Icon::KeyRound.to_string(), alias: String::new(), hidden: true };
+                secrets::save(&id, &label.alias, &self.generated)?;
+                history::keep_password(&self.dir, &id, None, &label, &Login::default())?;
+                *self.chosen.borrow_mut() = Some(Chosen::Password(std::mem::take(&mut self.generated)));
+                ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             Action::EditQr | Action::QrProfiles => {
                 let clip = self.current().filter(|_| matches!(action, Action::EditQr));
@@ -927,6 +1003,7 @@ impl Window {
             Content::Password(login) => {
                 form.id = Some(clip.id());
                 form.login = login.clone();
+                form.shown = [&login.user, &login.email, &login.url].map(|value| !value.is_empty());
                 form.password = secrets::load(&clip.id())?;
             }
         }
@@ -981,7 +1058,7 @@ impl Window {
             for (tab, icon, english, spanish) in TABS {
                 let name = tr(english, spanish);
                 let active = tab == self.tab;
-                let count = self.clips.iter().filter(|c| matches(c, tab, "")).count();
+                let count = self.clips.iter().filter(|c| matches(c, tab, "", false)).count();
                 let color = if active { ACCENT } else { MUTED };
                 let mut text = egui::text::LayoutJob::default();
                 let format = |font| egui::TextFormat { font_id: font, color, valign: Align::Center, ..Default::default() };
@@ -1010,8 +1087,8 @@ impl Window {
                     "Marca una copia con Ctrl+S\ny se quedará aquí para siempre.",
                 ),
                 (_, true, Tab::Passwords) => tr(
-                    "No passwords yet.\nMark a copy with Ctrl+P\nor generate one with Ctrl+G.",
-                    "Aún no hay contraseñas.\nMarca una copia con Ctrl+P\no genera una con Ctrl+G.",
+                    "No passwords yet.\nMark a copy with Ctrl+P\nor use the generator.",
+                    "Aún no hay contraseñas.\nMarca una copia con Ctrl+P\no usa el generador.",
                 ),
                 (_, true, Tab::Images) => tr(
                     "No images yet.\nCopy a screenshot and it will show up here.",
@@ -1097,6 +1174,7 @@ impl Window {
                 lines => format!("{} · {lines} {}", describe(&clip.content).1, tr("lines", "líneas")),
             },
         };
+        let detail = if self.format(clip).is_some() { format!("{detail} · {}", tr("formatted", "con formato")) } else { detail };
         let text = Rect::from_min_max(pos2(chip.right() + 11.0, rect.top() + 7.0), rect.max - vec2(10.0, 7.0));
         // `new_child` y no `scope`: la fila ya reservó su sitio y no debe mover a la siguiente.
         let mut ui = ui.new_child(UiBuilder::new().max_rect(text).layout(Layout::top_down(Align::Min)));
@@ -1135,6 +1213,12 @@ impl Window {
                 }
                 if icon_button(ui, Icon::Copy, tr("Copy (Enter)", "Copiar (Enter)")).clicked() {
                     action = Some(Action::Copy);
+                }
+                if self.format(clip).is_some() {
+                    let name = tr("Copy without format (Shift+Enter)", "Copiar sin formato (Mayús+Enter)");
+                    if icon_button(ui, Icon::RemoveFormatting, name).clicked() {
+                        action = Some(Action::CopyPlain);
+                    }
                 }
                 if clip.link().is_some()
                     && icon_button(ui, Icon::QrCode, tr("Make a QR code (Ctrl+Q)", "Crear un QR (Ctrl+Q)")).clicked()
@@ -1239,9 +1323,15 @@ impl Window {
                         ui.painter().rect(rect, 10.0, color, Stroke::new(1.0, BORDER), StrokeKind::Inside);
                         ui.add_space(8.0);
                     }
-                    let start: String = text.chars().take(PREVIEW_CHARS).collect();
-                    let cut = start.len() < text.len();
-                    ui.add(egui::Label::new(RichText::new(start).font(FontId::monospace(13.5))).wrap());
+                    let cut = if let Some(rich) = self.format(clip) {
+                        formatted(ui, &rich);
+                        rich.cut
+                    } else {
+                        let start: String = text.chars().take(PREVIEW_CHARS).collect();
+                        let cut = start.len() < text.len();
+                        ui.add(egui::Label::new(RichText::new(start).font(FontId::monospace(13.5))).wrap());
+                        cut
+                    };
                     if cut {
                         ui.label(
                             RichText::new(tr(
@@ -1253,6 +1343,35 @@ impl Window {
                     }
                 }
             }
+        });
+        action
+    }
+
+    /// Generador siempre a mano en la pestaña de contraseñas.
+    fn generator(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        let mut action = self.generated.is_empty().then_some(Action::Generate);
+        ui.label(RichText::new(tr("Password generator", "Generador de contraseñas")).color(MUTED).size(13.0));
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icon_button(ui, Icon::RefreshCw, tr("Generate another (Ctrl+G)", "Generar otra (Ctrl+G)")).clicked() {
+                    action = Some(Action::Generate);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let password = RichText::new(&self.generated).font(FontId::monospace(16.0));
+                    ui.add(egui::Label::new(password).truncate());
+                });
+            });
+        });
+        if recipe_controls(ui, &mut self.recipe) {
+            action = Some(Action::Generate);
+        }
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            if primary_button(ui, tr("Copy and save", "Copiar y guardar")).clicked() {
+                action = Some(Action::CopyGenerated);
+            }
+            let later = tr("Add the name, user or URL later with Ctrl+S.", "Añade después el nombre, usuario o URL con Ctrl+S.");
+            ui.label(RichText::new(later).color(MUTED).size(12.5));
         });
         action
     }
@@ -1340,15 +1459,10 @@ impl Window {
                 if ui.memory(|m| m.focused().is_none()) {
                     first.request_focus();
                 }
-                ui.columns(2, |columns| {
-                    text_field(&mut columns[0], tr("User", "Usuario"), &mut form.login.user, "");
-                    text_field(&mut columns[1], tr("Email", "Correo"), &mut form.login.email, "");
-                });
-                text_field(ui, "URL", &mut form.login.url, "https://");
                 let label = field(ui, tr("Password", "Contraseña"));
                 ui.horizontal(|ui| {
                     let edit = TextEdit::singleline(&mut form.password).password(!form.show).margin(Margin::symmetric(10, 7));
-                    ui.add(edit.desired_width(ui.available_width() - 42.0)).labelled_by(label.id);
+                    ui.add(edit.desired_width(ui.available_width() - 44.0)).labelled_by(label.id);
                     let (icon, name) =
                         if form.show { (Icon::EyeOff, tr("Hide", "Ocultar")) } else { (Icon::Eye, tr("Show", "Mostrar")) };
                     if icon_button(ui, icon, name).clicked() {
@@ -1356,12 +1470,38 @@ impl Window {
                     }
                 });
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Generate another (Ctrl+G)", "Generar otra (Ctrl+G)")).clicked() {
-                        action = Some(Action::Generate);
+                let mut fields = [
+                    (tr("User", "Usuario"), &mut form.login.user, ""),
+                    (tr("Email", "Correo"), &mut form.login.email, ""),
+                    ("URL", &mut form.login.url, "https://"),
+                ];
+                for (shown, (name, value, hint)) in form.shown.iter_mut().zip(&mut fields) {
+                    if !*shown {
+                        continue;
                     }
-                    ui.add(DragValue::new(&mut form.length).range(8..=64).suffix(tr(" characters", " caracteres")));
-                    ui.add(Checkbox::new(&mut form.symbols, tr("Symbols", "Símbolos")));
+                    let label = field(ui, name);
+                    ui.horizontal(|ui| {
+                        let edit = TextEdit::singleline(*value).hint_text(*hint).margin(Margin::symmetric(10, 7));
+                        let edit = ui.add(edit.desired_width(ui.available_width() - 44.0)).labelled_by(label.id);
+                        if ui.memory(|m| m.data.get_temp::<&str>(Id::unique("new-field"))) == Some(*name) {
+                            ui.memory_mut(|m| m.data.remove_temp::<&str>(Id::unique("new-field")));
+                            edit.request_focus();
+                        }
+                        // Se borra de verdad al guardar; al cancelar queda como estaba.
+                        if icon_button(ui, Icon::X, &format!("{} {name}", tr("Remove", "Quitar"))).clicked() {
+                            *shown = false;
+                            value.clear();
+                        }
+                    });
+                    ui.add_space(4.0);
+                }
+                ui.horizontal(|ui| {
+                    for (shown, (name, ..)) in form.shown.iter_mut().zip(&fields) {
+                        if !*shown && ui.button(format!("+ {name}")).clicked() {
+                            *shown = true;
+                            ui.memory_mut(|m| m.data.insert_temp(Id::unique("new-field"), *name));
+                        }
+                    }
                 });
                 ui.add_space(4.0);
                 field(
@@ -1632,9 +1772,11 @@ impl Window {
             }
             if matches!(self.pane, Pane::Preview) {
                 if self.tab == Tab::Passwords {
-                    keys.push(("Ctrl+G", tr("Generate", "Generar")));
+                    keys.push(("Ctrl+Enter", tr("Copy new", "Copiar nueva")));
                 } else if self.current().is_some_and(|clip| clip.link().is_some()) {
                     keys.push(("Ctrl+Q", "QR"));
+                } else if self.current().is_some_and(|clip| self.format(clip).is_some()) {
+                    keys.push((tr("Shift+Enter", "Mayús+Enter"), tr("No format", "Sin formato")));
                 } else if self.current().is_some_and(|clip| clip.shown_text().is_some()) {
                     keys.push(("Ctrl+T", tr("Text", "Texto")));
                 }
@@ -1664,6 +1806,74 @@ impl Window {
 }
 
 /// Botón de una opción entre varias. Devuelve si se ha elegido.
+/// Texto con su formato. Los colores del original no se usan: sobre fondo oscuro muchos no se leerían.
+fn formatted(ui: &mut egui::Ui, rich: &Rich) {
+    ui.spacing_mut().item_spacing.y = 3.0;
+    for block in &rich.blocks {
+        if block.apart {
+            ui.add_space(8.0);
+        }
+        let mut job = egui::text::LayoutJob::default();
+        for (text, style) in &block.spans {
+            let size = [15.0, 22.0, 19.5, 17.5, 16.0, 15.0, 15.0][usize::from(style.heading)];
+            let color = if style.link { ACCENT } else { TEXT };
+            let line = |on| if on { Stroke::new(1.0, color) } else { Stroke::NONE };
+            let format = egui::TextFormat {
+                font_id: if style.code { FontId::monospace(size - 1.5) } else { FontId::proportional(size) },
+                color,
+                background: if style.code { CHIP } else { Color32::TRANSPARENT },
+                coords: egui::epaint::text::VariationCoords::new(style.bold.then_some((b"wght", 700.0))),
+                italics: style.italic,
+                underline: line(style.underline || style.link),
+                strikethrough: line(style.strike),
+                ..Default::default()
+            };
+            job.append(text, 0.0, format);
+        }
+        if job.text.is_empty() {
+            ui.add_space(12.0);
+            continue;
+        }
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let marker = if block.marker.is_empty() { 0.0 } else { 20.0 };
+            ui.add_space(22.0 * block.indent as f32 - marker);
+            if !block.marker.is_empty() {
+                ui.label(RichText::new(&block.marker).color(MUTED).size(15.0));
+            }
+            ui.add(egui::Label::new(job).wrap());
+        });
+    }
+}
+
+/// Longitud y tipos de carácter. Devuelve si cambió algo.
+fn recipe_controls(ui: &mut egui::Ui, recipe: &mut Recipe) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        let name = ui.label(tr("Length", "Longitud"));
+        ui.spacing_mut().slider_width = ui.available_width() - 40.0;
+        let slider = egui::Slider::new(&mut recipe.length, secrets::LENGTHS).show_value(false).trailing_fill(true);
+        changed |= ui.add(slider).labelled_by(name.id).changed();
+        ui.label(recipe.length.to_string());
+    });
+    let kinds = [recipe.upper, recipe.lower, recipe.digits, recipe.symbols].iter().filter(|on| **on).count();
+    ui.horizontal_wrapped(|ui| {
+        for (on, name) in [
+            (&mut recipe.upper, tr("Uppercase", "Mayúsculas")),
+            (&mut recipe.lower, tr("Lowercase", "Minúsculas")),
+            (&mut recipe.digits, tr("Numbers", "Números")),
+            (&mut recipe.symbols, tr("Symbols", "Símbolos")),
+        ] {
+            // El último tipo no se puede quitar.
+            let enabled = !*on || kinds > 1;
+            changed |= ui.add_enabled(enabled, Checkbox::new(on, name)).changed();
+        }
+        let readable = tr("Avoid look-alikes (0 O, 1 l I)", "Evitar parecidos (0 O, 1 l I)");
+        changed |= ui.checkbox(&mut recipe.readable, readable).changed();
+    });
+    changed
+}
+
 fn choice(ui: &mut egui::Ui, text: egui::WidgetText, chosen: bool) -> bool {
     let name = text.text().trim().to_string();
     let button = Button::new(text).fill(if chosen { ACCENT_SOFT } else { CHIP });
@@ -1723,16 +1933,23 @@ impl eframe::App for Window {
         let margin = Frame::new().inner_margin(Margin { left: 4, right: 14, top: 10, bottom: 0 });
         let pane = egui::CentralPanel::default().frame(margin).show(ui, |ui| {
             let card = Frame::new().fill(SURFACE).stroke(Stroke::new(1.0, BORDER)).corner_radius(12).inner_margin(16);
-            card.show(ui, |ui| {
+            let mut generator = None;
+            if self.tab == Tab::Passwords && matches!(self.pane, Pane::Preview) {
+                let bottom = Panel::bottom("generator").frame(Frame::new().inner_margin(Margin { top: 10, ..Margin::ZERO }));
+                let bottom = bottom.resizable(false).show_separator_line(false);
+                generator = bottom.show(ui, |ui| card.show(ui, |ui| self.generator(ui)).inner).inner;
+            }
+            let shown = card.show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 if matches!(self.pane, Pane::Preview) {
                     self.preview(ui)
                 } else {
                     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| self.form(ui)).inner
                 }
-            })
+            });
+            generator.or(shown.inner)
         });
-        action = action.or(pane.inner.inner);
+        action = action.or(pane.inner);
 
         if let Some(action) = action {
             if let Err(e) = self.apply(&ctx, action) {
@@ -1749,18 +1966,41 @@ mod tests {
 
     fn clip(text: &str, label: Option<(&str, bool)>) -> Clip {
         let label = label.map(|(alias, hidden)| Label { icon: "bot".into(), alias: alias.into(), hidden });
-        Clip { path: "x".into(), content: Content::Text(text.into()), copied: SystemTime::now(), label, image_text: None }
+        Clip {
+            path: "x".into(),
+            content: Content::Text(text.into()),
+            copied: SystemTime::now(),
+            label,
+            image_text: None,
+            html: None,
+        }
     }
 
     #[test]
     fn search_covers_text_and_alias_but_not_hidden_text() {
-        assert!(matches(&clip("Hola Ñandú", None), Tab::All, &fold("ñan")));
-        assert!(!matches(&clip("Hola", None), Tab::Saved, ""));
-        assert!(matches(&clip("x", Some(("Mi Prompt", false))), Tab::Saved, "prompt"));
+        assert!(matches(&clip("Hola Ñandú", None), Tab::All, &fold("ñan"), false));
+        assert!(!matches(&clip("Hola", None), Tab::Saved, "", false));
+        assert!(matches(&clip("x", Some(("Mi Prompt", false))), Tab::Saved, "prompt", false));
         let secret = clip("clave123", Some(("pruebas", true)));
-        assert!(matches(&secret, Tab::All, "pruebas"));
-        assert!(!matches(&secret, Tab::All, "clave"));
+        assert!(matches(&secret, Tab::All, "pruebas", false));
+        assert!(!matches(&secret, Tab::All, "clave", false));
         assert_eq!(clip("clave123", Some(("", true))).title().0, "••••••••");
+    }
+
+    #[test]
+    fn search_finds_passwords_by_any_field_and_forgives_a_typo() {
+        let mut saved = clip("", Some(("Correo Institucional", true)));
+        saved.content = Content::Password(Login { user: "ana".into(), email: "ana@a.mx".into(), url: "https://b.org".into() });
+        for query in ["institucional", "institucional correo", "ana", "a.mx", "b.org", "correo b.org"] {
+            assert!(matches(&saved, Tab::Passwords, query, false), "{query}");
+        }
+        for query in ["intitucional", "insttitucional", "institucionel", "nstitucional"] {
+            assert!(matches(&saved, Tab::All, query, true), "{query}");
+        }
+        assert!(!matches(&saved, Tab::All, "intitucional", false));
+        for query in ["intitucionel", "anb", "correo banco"] {
+            assert!(!matches(&saved, Tab::All, query, true), "{query}");
+        }
     }
 
     #[test]
@@ -1776,9 +2016,9 @@ mod tests {
         for text in ["El CÓDIGO y la contraseña", "el co\u{301}digo y la contrasen\u{303}a"] {
             let clip = clip(text, None);
             for query in ["codigo", "Código", "contrasena", "CONTRASEÑA"] {
-                assert!(matches(&clip, Tab::All, &fold(query)), "{query} en {text}");
+                assert!(matches(&clip, Tab::All, &fold(query), false), "{query} en {text}");
             }
-            assert!(!matches(&clip, Tab::All, &fold("codiga")));
+            assert!(!matches(&clip, Tab::All, &fold("codiga"), false));
         }
     }
 }

@@ -164,17 +164,35 @@ pub fn gradient_line(painter: &egui::Painter, rect: Rect) {
     painter.add(mesh);
 }
 
-/// Texto desenfocado para tapar una contraseña. Son letras falsas y siempre las mismas: desenfocar las de verdad
-/// delataría su longitud y se podría revertir a partir de una grabación de pantalla.
+/// Cristal esmerilado para tapar una contraseña. Son manchas inventadas y siempre las mismas: desenfocar las letras de
+/// verdad delataría su longitud y se podría revertir a partir de una grabación de pantalla.
 pub fn blurred_password(ui: &mut egui::Ui) {
-    let (rect, response) = ui.allocate_exact_size(vec2(170.0, 26.0), egui::Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(vec2(180.0, 30.0), egui::Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, tr("Hidden password", "Contraseña oculta")));
-    let font = FontId::monospace(17.0);
-    for x in -3..=3 {
-        for y in -2..=2 {
-            let offset = vec2(x as f32 * 1.6, y as f32 * 1.6);
-            let color = TEXT.gamma_multiply(0.05);
-            ui.painter().text(rect.left_center() + offset, egui::Align2::LEFT_CENTER, "k7Qm9xRw2LpZ", font.clone(), color);
+    let id = egui::Id::unique("blurred-password");
+    let texture = ui.data(|d| d.get_temp::<egui::TextureHandle>(id)).unwrap_or_else(|| {
+        let texture = ui.ctx().load_texture("blurred-password", frosted(), egui::TextureOptions::LINEAR);
+        ui.data_mut(|d| d.insert_temp(id, texture.clone()));
+        texture
+    });
+    egui::Image::new(&texture).paint_at(ui, rect);
+}
+
+/// Al doble de tamaño, para pantallas densas.
+fn frosted() -> egui::ColorImage {
+    let mut marks = image::GrayImage::new(360, 60);
+    let mut x = 18;
+    // Ancho y alto de cada letra inventada.
+    for (width, height) in
+        [(18, 26), (14, 18), (20, 28), (16, 18), (10, 28), (20, 20), (16, 26), (22, 18), (14, 26), (18, 20), (12, 28), (18, 18)]
+    {
+        let bottom = 43;
+        for (dx, dy) in (0..width).flat_map(|dx| (0..height).map(move |dy| (dx, dy))) {
+            marks.put_pixel(x + dx, bottom - dy, image::Luma([255]));
         }
+        x += width + 7;
     }
+    let soft = image::imageops::blur(&marks, 10.0);
+    let pixels = soft.pixels().map(|p| TEXT.gamma_multiply(f32::from(p.0[0]) / 255.0 * 0.9)).collect();
+    egui::ColorImage::new([360, 60], pixels)
 }

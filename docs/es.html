@@ -104,12 +104,13 @@ cd clipo
 <table>
 <thead><tr><th scope="col">Tecla</th><th scope="col">Acción</th></tr></thead>
 <tbody>
-<tr><th scope="row">Escribir</th><td>Buscar en textos, alias y el texto de las imágenes, sin distinguir acentos ni mayúsculas</td></tr>
+<tr><th scope="row">Escribir</th><td>Buscar en textos, alias, datos de las contraseñas y el texto de las imágenes, sin distinguir acentos ni mayúsculas. Las palabras pueden ir en cualquier orden. Si no hay resultados, salen los nombres y datos con una errata</td></tr>
 <tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Moverse por la lista</td></tr>
-<tr><th scope="row"><kbd>Enter</kbd> o doble clic</th><td>Copiar</td></tr>
+<tr><th scope="row"><kbd>Enter</kbd> o doble clic</th><td>Copiar, con su formato si lo tenía</td></tr>
+<tr><th scope="row"><kbd>Mayús+Enter</kbd></th><td>Copiar sin formato</td></tr>
 <tr><th scope="row"><kbd>Ctrl+S</kbd></th><td>Guardar con icono y alias, editar o quitar de guardados</td></tr>
-<tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Guardar como contraseña, con usuario, correo y URL</td></tr>
-<tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Generar una contraseña nueva</td></tr>
+<tr><th scope="row"><kbd>Ctrl+P</kbd></th><td>Guardar como contraseña. Usuario, correo y URL son opcionales</td></tr>
+<tr><th scope="row"><kbd>Ctrl+G</kbd></th><td>Abrir el generador de contraseñas, o generar otra</td></tr>
 <tr><th scope="row"><kbd>Ctrl+Q</kbd></th><td>Crear un QR con el enlace seleccionado</td></tr>
 <tr><th scope="row"><kbd>Ctrl+C</kbd></th><td>Copiar solo el trozo seleccionado con el ratón</td></tr>
 <tr><th scope="row"><kbd>Ctrl+T</kbd></th><td>Copiar el texto de la imagen seleccionada</td></tr>
@@ -128,6 +129,7 @@ cd clipo
 <section aria-labelledby="storage">
 <h2 id="storage">Qué guarda</h2>
 <ul>
+<li>El formato de un texto, como negritas, listas y enlaces, si ocupa hasta 1 MiB. La vista previa lo muestra sin los colores ni tamaños originales, pero al pegar va el original. Queda sin cifrar en un archivo <code>.html</code> junto al texto y se borra con él.</li>
 <li>Textos de hasta 1 MiB e imágenes. Por defecto, las últimas 500 copias sin caducidad, de las que 50 como máximo son imágenes. El número de copias y los días se cambian en Ajustes.</li>
 <li>Lo guardado con <kbd>Ctrl+S</kbd> no cuenta para esos límites ni caduca.</li>
 <li>Todo, salvo las contraseñas guardadas con <kbd>Ctrl+P</kbd>, está <strong>sin cifrar</strong> en tu carpeta personal, legible solo por tu usuario. «Ocultar el contenido» solo lo tapa en pantalla. Para una contraseña usa <kbd>Ctrl+P</kbd>.</li>
@@ -151,7 +153,8 @@ cd clipo
 <ul>
 <li>Las contraseñas salen siempre tapadas. Lo desenfocado son letras falsas, así que una grabación de pantalla no revela nada.</li>
 <li><kbd>Enter</kbd> copia la contraseña marcada como secreta, para que ni clipo ni otros gestores compatibles la guarden en su historial. El portapapeles se vacía a los 30 segundos, salvo que hayas copiado otra cosa.</li>
-<li><kbd>Ctrl+G</kbd> genera una de 20 caracteres. En el formulario eliges la longitud y si lleva símbolos.</li>
+<li>La pestaña Contraseñas muestra siempre un generador. Eliges la longitud (de 8 a 64), los tipos de carácter y si evita los que se confunden. Copiar y guardar (<kbd>Ctrl+Enter</kbd>) la copia y la conserva sin nombre. Crea tu cuenta con ella y vuelve después: selecciónala y pulsa <kbd>Ctrl+S</kbd> para añadir el nombre, el usuario, el correo o la URL.</li>
+<li>Al guardar una contraseña que copiaste, el formulario pide un nombre. Sus botones añaden el usuario, el correo y la URL si los quieres, y la X junto a cada uno lo quita al guardar.</li>
 <li>Hasta que pulsas <kbd>Ctrl+P</kbd>, una contraseña copiada se ve en la lista como un texto normal.</li>
 <li>El llavero se abre al iniciar sesión. Protege el disco, pero no de otros programas que ejecutes con tu usuario.</li>
 <li>No hay sincronización ni copia de seguridad. Para tus cuentas importantes usa un gestor dedicado.</li>
