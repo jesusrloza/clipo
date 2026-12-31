@@ -1,6 +1,7 @@
 //! Atajos globales para abrir y cerrar la ventana en Windows y macOS. En Linux los pone el escritorio, porque Wayland no
 //! deja que una app escuche el teclado de las demás.
 use crate::lang::tr;
+use eframe::egui::{self, Key};
 use global_hotkey::hotkey::{HotKey, Modifiers};
 use std::io;
 
@@ -9,6 +10,51 @@ pub const EXAMPLE: &str = if cfg!(windows) { "Ctrl+Shift+Space" } else { "Cmd+Sh
 /// Lee los atajos separados por comas.
 pub fn parse(text: &str) -> io::Result<Vec<HotKey>> {
     text.split(',').map(str::trim).filter(|shortcut| !shortcut.is_empty()).map(one).collect()
+}
+
+/// Añade a los atajos ya escritos el que se acaba de pulsar, salvo que ya esté.
+pub fn add(text: &str, pressed: &str) -> io::Result<String> {
+    let shortcut = one(pressed)?;
+    let text = text.trim().trim_end_matches(',').trim_end();
+    Ok(match parse(text) {
+        Ok(all) if all.contains(&shortcut) => text.into(),
+        _ if text.is_empty() => pressed.into(),
+        _ => format!("{text}, {pressed}"),
+    })
+}
+
+/// Lo pulsado, escrito como en los ajustes. `None` si es solo un modificador o una tecla que no sirve para un atajo.
+pub fn pressed(event: &egui::Event, now: egui::Modifiers) -> Option<String> {
+    let (key, modifiers) = match event {
+        // Los atajos globales van por la posición de la tecla, no por la letra que escribe.
+        egui::Event::Key { key, physical_key, pressed: true, repeat: false, modifiers } => {
+            (physical_key.unwrap_or(*key), *modifiers)
+        }
+        // egui convierte estas combinaciones, también con Mayús, y no dice qué teclas eran.
+        egui::Event::Copy => (Key::C, now),
+        egui::Event::Cut => (Key::X, now),
+        egui::Event::Paste(_) | egui::Event::PasteImage(_) => (Key::V, now),
+        _ => return None,
+    };
+    let name = match key {
+        Key::ShiftLeft
+        | Key::ShiftRight
+        | Key::ControlLeft
+        | Key::ControlRight
+        | Key::AltLeft
+        | Key::AltRight
+        | Key::SuperLeft
+        | Key::SuperRight => return None,
+        Key::Backtick => "Backquote",
+        Key::Equals => "Equal",
+        Key::OpenBracket => "BracketLeft",
+        Key::CloseBracket => "BracketRight",
+        Key::Plus => "NumpadAdd",
+        key => key.name(),
+    };
+    name.parse::<HotKey>().ok()?;
+    let held = [(modifiers.ctrl, "Ctrl+"), (modifiers.alt, "Alt+"), (modifiers.mac_cmd, "Cmd+"), (modifiers.shift, "Shift+")];
+    Some(held.into_iter().filter(|(held, _)| *held).map(|(_, name)| name).collect::<String>() + name)
 }
 
 fn one(text: &str) -> io::Result<HotKey> {
@@ -40,5 +86,32 @@ mod tests {
         for bad in ["v", "Shift+V", "Ctrl+", "Ctrl+ñandú", "Ctrl+V+B"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn records_what_is_pressed() {
+        let press = |key, physical_key, modifiers| {
+            let event = egui::Event::Key { key, physical_key, pressed: true, repeat: false, modifiers };
+            pressed(&event, modifiers)
+        };
+        let (cmd, shift) = (egui::Modifiers::MAC_CMD, egui::Modifiers::SHIFT);
+        assert_eq!(press(Key::Space, None, cmd | shift).unwrap(), "Cmd+Shift+Space");
+        // En un teclado AZERTY, la Q está donde la A.
+        assert_eq!(press(Key::Q, Some(Key::A), egui::Modifiers::CTRL).unwrap(), "Ctrl+A");
+        assert_eq!(press(Key::ShiftLeft, Some(Key::ShiftLeft), shift), None);
+        assert_eq!(pressed(&egui::Event::Paste("x".into()), cmd | shift).unwrap(), "Cmd+Shift+V");
+        // Todas las que se ofrecen se entienden después, y por la misma tecla.
+        for key in [Key::Backtick, Key::Equals, Key::OpenBracket, Key::CloseBracket, Key::Plus, Key::ArrowUp, Key::Num1, Key::F12]
+        {
+            assert!(one(&press(key, None, egui::Modifiers::CTRL).unwrap()).is_ok(), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn adds_without_repeating() {
+        assert_eq!(add("", "Cmd+Shift+V").unwrap(), "Cmd+Shift+V");
+        assert_eq!(add("Alt+F9, ", "Cmd+Shift+V").unwrap(), "Alt+F9, Cmd+Shift+V");
+        assert_eq!(add("shift+cmd+v", "Cmd+Shift+V").unwrap(), "shift+cmd+v");
+        assert!(add("Alt+F9", "V").is_err());
     }
 }

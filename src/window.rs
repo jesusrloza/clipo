@@ -234,6 +234,9 @@ struct Window {
     /// Dueño de lo copiado desde un formulario.
     #[cfg(not(target_os = "linux"))]
     clipboard: Option<arboard::Clipboard>,
+    /// En los ajustes, se espera a que se pulse el atajo nuevo.
+    #[cfg(not(target_os = "linux"))]
+    recording: bool,
 }
 
 /// Se queda con lo que egui iba a copiar: desaparecería al cerrar la ventana, y una contraseña iría al historial.
@@ -614,6 +617,8 @@ impl Window {
             copied,
             #[cfg(not(target_os = "linux"))]
             clipboard: None,
+            #[cfg(not(target_os = "linux"))]
+            recording: false,
         };
         window.reload(ctx, None)?;
         // Sin daemon no se guardaría nada nuevo, y desde la ventana no se notaría.
@@ -687,6 +692,40 @@ impl Window {
         self.visible.get(self.selected).map(|&i| &self.clips[i])
     }
 
+    /// Mientras se graba un atajo, se queda con todas las teclas: ninguna debe guardar, cerrar ni escribir. Esc lo deja.
+    #[cfg(not(target_os = "linux"))]
+    fn record(&mut self, ui: &mut egui::Ui) {
+        use egui::Event;
+        let Pane::Settings(config) = &mut self.pane else { return };
+        if !self.recording {
+            return;
+        }
+        let (now, events) = ui.input_mut(|i| {
+            let keys = i.events.extract_if(.., |event| {
+                matches!(
+                    event,
+                    Event::Key { .. } | Event::Text(_) | Event::Copy | Event::Cut | Event::Paste(_) | Event::PasteImage(_)
+                )
+            });
+            let keys: Vec<_> = keys.collect();
+            (i.modifiers, keys)
+        });
+        let Some(pressed) = events.iter().find_map(|event| crate::shortcuts::pressed(event, now)) else { return };
+        self.message = None;
+        if pressed == Key::Escape.name() {
+            self.recording = false;
+            return;
+        }
+        match crate::shortcuts::add(&config.shortcuts, &pressed) {
+            Ok(shortcuts) => {
+                config.shortcuts = shortcuts;
+                self.recording = false;
+            }
+            // Se sigue esperando: basta con pulsar otro.
+            Err(e) => self.message = Some(e.to_string()),
+        }
+    }
+
     fn keyboard(&self, ui: &mut egui::Ui) -> Option<Action> {
         // Las teclas se consumen antes de dibujar el buscador, que si no se las quedaría.
         let key = |modifiers, key| ui.input_mut(|i| i.consume_key(modifiers, key));
@@ -755,6 +794,10 @@ impl Window {
 
     fn apply(&mut self, ctx: &egui::Context, action: Action) -> io::Result<()> {
         self.message = None;
+        #[cfg(not(target_os = "linux"))]
+        {
+            self.recording = false;
+        }
         if matches!(
             action,
             Action::EditLabel | Action::EditPassword | Action::EditQr | Action::QrProfiles | Action::Settings | Action::Clear
@@ -1744,6 +1787,15 @@ impl Window {
                     let edit = TextEdit::singleline(&mut config.shortcuts).margin(Margin::symmetric(10, 8));
                     let edit = edit.hint_text(crate::shortcuts::EXAMPLE).desired_width(f32::INFINITY);
                     ui.add(edit).labelled_by(label.id);
+                    ui.add_space(4.0);
+                    let text = if self.recording {
+                        tr("Press the keys… (Esc to cancel)", "Pulsa las teclas… (Esc para cancelar)")
+                    } else {
+                        tr("Record shortcut", "Grabar atajo")
+                    };
+                    if ui.add(Button::new(text).selected(self.recording)).clicked() {
+                        self.recording = !self.recording;
+                    }
                 }
                 ui.add_space(10.0);
                 let images = history::MAX_IMAGES;
@@ -1951,6 +2003,8 @@ impl eframe::App for Window {
                 self.message = Some(format!("{}: {e}", tr("Could not copy it", "No pude copiarlo")));
             }
         }
+        #[cfg(not(target_os = "linux"))]
+        self.record(ui);
         let mut action = self.keyboard(ui);
         let moved = matches!(action, Some(Action::Select(_)));
         if let Some(Action::Select(position)) = action.take_if(|_| moved) {
