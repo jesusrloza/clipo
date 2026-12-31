@@ -23,7 +23,7 @@ pub fn add(text: &str, pressed: &str) -> io::Result<String> {
     })
 }
 
-/// Lo pulsado, escrito como en los ajustes. `None` si es solo un modificador o una tecla que no sirve para un atajo.
+/// Lo pulsado, escrito como en los ajustes. `None` si es solo un modificador; una tecla que no sirve la rechaza `add`.
 pub fn pressed(event: &egui::Event, now: egui::Modifiers) -> Option<String> {
     let (key, modifiers) = match event {
         // Los atajos globales van por la posición de la tecla, no por la letra que escribe.
@@ -52,7 +52,6 @@ pub fn pressed(event: &egui::Event, now: egui::Modifiers) -> Option<String> {
         Key::Plus => "NumpadAdd",
         key => key.name(),
     };
-    name.parse::<HotKey>().ok()?;
     let held = [(modifiers.ctrl, "Ctrl+"), (modifiers.alt, "Alt+"), (modifiers.mac_cmd, "Cmd+"), (modifiers.shift, "Shift+")];
     Some(held.into_iter().filter(|(held, _)| *held).map(|(_, name)| name).collect::<String>() + name)
 }
@@ -100,6 +99,8 @@ mod tests {
         assert_eq!(press(Key::Q, Some(Key::A), egui::Modifiers::CTRL).unwrap(), "Ctrl+A");
         assert_eq!(press(Key::ShiftLeft, Some(Key::ShiftLeft), shift), None);
         assert_eq!(pressed(&egui::Event::Paste("x".into()), cmd | shift).unwrap(), "Cmd+Shift+V");
+        // Una tecla que no sirve se ve en el aviso, en lugar de no pasar nada.
+        assert!(add("", &press(Key::Menu, None, egui::Modifiers::CTRL).unwrap()).is_err());
         // Todas las que se ofrecen se entienden después, y por la misma tecla.
         for key in [Key::Backtick, Key::Equals, Key::OpenBracket, Key::CloseBracket, Key::Plus, Key::ArrowUp, Key::Num1, Key::F12]
         {

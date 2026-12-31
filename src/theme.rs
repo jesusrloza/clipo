@@ -24,8 +24,7 @@ pub fn icons(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("lucide".into()))
 }
 
-/// La fuente que se guarda al pedir `wanted`: ella misma si está instalada; si no, la `last` que valía o la predeterminada.
-/// Con el nombre vacío, la predeterminada. Devuelve también un aviso si no es la pedida.
+/// La fuente que se guarda, y un aviso si no es la pedida: un nombre mal escrito no debe borrar la que ya funcionaba.
 pub fn choose_font(wanted: &str, last: &str) -> (String, Option<String>) {
     choose(wanted, last, |name| system_font(name).is_some())
 }

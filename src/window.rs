@@ -592,7 +592,8 @@ impl Window {
             }
         };
         theme::set_style(ctx);
-        message = message.or(theme::set_fonts(ctx, &config.font));
+        let loaded = theme::set_fonts(ctx, &config.font);
+        message = message.or(loaded);
         let (sender, copied) = channel();
         ctx.add_plugin(CopyCatcher(Mutex::new(sender)));
         let mut window = Window {
@@ -1006,10 +1007,18 @@ impl Window {
                     Pane::Settings(config) => {
                         #[cfg(not(target_os = "linux"))]
                         crate::shortcuts::parse(&config.shortcuts)?;
-                        let (font, warning) = theme::choose_font(&config.font, &self.config.font);
-                        let config = Config { font, ..config.clone() };
+                        let mut config = config.clone();
+                        let mut warning = None;
+                        // En Windows y macOS, buscar una fuente recorre todas las del sistema: solo si cambió.
+                        if config.font != self.config.font {
+                            (config.font, warning) = theme::choose_font(&config.font, &self.config.font);
+                        }
                         config::save(&config)?;
-                        self.message = warning.or(theme::set_fonts(ctx, &config.font));
+                        if config.font != self.config.font {
+                            let loaded = theme::set_fonts(ctx, &config.font);
+                            warning = warning.or(loaded);
+                        }
+                        self.message = warning;
                         self.config = config;
                     }
                     Pane::Clear(_) => {

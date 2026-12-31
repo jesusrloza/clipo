@@ -110,8 +110,7 @@ impl App {
         let picture = image::load_from_memory(picture)?.into_rgba8();
         let (width, height) = picture.dimensions();
         let icon = Icon::from_rgba(picture.into_raw(), width, height)?;
-        let builder =
-            TrayIconBuilder::new().with_tooltip(tr("clipo: watching the clipboard", "clipo: vigilando el portapapeles"));
+        let builder = TrayIconBuilder::new();
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(icon); // macOS lo recolorea según la barra
         #[cfg(windows)]
@@ -123,6 +122,7 @@ impl App {
 
     fn refresh(&self) -> Result<(), Box<dyn Error>> {
         let Some(tray) = &self.tray else { return Ok(()) };
+        tray.set_tooltip(Some(tr("clipo: watching the clipboard", "clipo: vigilando el portapapeles")))?;
         let menu = Menu::new();
         let count = match history::count(&self.history) {
             Ok(1) => tr("Watching · 1 copy", "Vigilando · 1 copia").into(),
