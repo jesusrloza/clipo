@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::{env, fs, io};
 
 #[cfg(target_os = "linux")]
-const FONT: &str = "FiraCode Nerd Font";
+pub const FONT: &str = "FiraCode Nerd Font";
 #[cfg(windows)]
-const FONT: &str = "Consolas";
+pub const FONT: &str = "Consolas";
 #[cfg(target_os = "macos")]
-const FONT: &str = "Menlo";
+pub const FONT: &str = "Menlo";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -88,6 +88,7 @@ fn parse(text: &str) -> io::Result<Config> {
         match key.trim() {
             "max_clips" => config.max_clips = value.trim().parse().map_err(bad)?,
             "max_days" => config.max_days = value.trim().parse().map_err(bad)?,
+            "font" if value.trim().is_empty() => {} // sin nombre, la predeterminada
             "font" => config.font = value.trim().into(),
             "shortcuts" => config.shortcuts = value.trim().into(),
             "language" => {
@@ -149,6 +150,7 @@ mod tests {
         assert_eq!(config, expected);
         assert!(parse("qr_profile=Marca|dots|rojo").is_err());
         assert_eq!(parse("").unwrap(), Config::default());
+        assert_eq!(parse("font= ").unwrap().font, FONT);
         assert!(parse("language=fr").is_err());
         assert!(parse("max_clips=muchas").is_err());
     }

@@ -963,9 +963,11 @@ impl Window {
                     Pane::Settings(config) => {
                         #[cfg(not(target_os = "linux"))]
                         crate::shortcuts::parse(&config.shortcuts)?;
-                        config::save(config)?;
-                        self.message = theme::set_fonts(ctx, &config.font);
-                        self.config = config.clone();
+                        let (font, warning) = theme::choose_font(&config.font, &self.config.font);
+                        let config = Config { font, ..config.clone() };
+                        config::save(&config)?;
+                        self.message = warning.or(theme::set_fonts(ctx, &config.font));
+                        self.config = config;
                     }
                     Pane::Clear(_) => {
                         let count = history::clear(&self.dir)?;

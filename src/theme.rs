@@ -1,5 +1,6 @@
 //! Aspecto de la ventana: fondo oscuro con manchas
 //! de color, tarjetas translúcidas, acento con degradado, letra Atkinson Hyperlegible e iconos Lucide.
+use crate::config;
 use crate::lang::tr;
 use eframe::egui::{
     self, Button, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Mesh, Pos2, Rect, Response, RichText,
@@ -23,6 +24,25 @@ pub fn icons(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("lucide".into()))
 }
 
+/// La fuente que se guarda al pedir `wanted`: ella misma si está instalada; si no, la `last` que valía o la predeterminada.
+/// Con el nombre vacío, la predeterminada. Devuelve también un aviso si no es la pedida.
+pub fn choose_font(wanted: &str, last: &str) -> (String, Option<String>) {
+    choose(wanted, last, |name| system_font(name).is_some())
+}
+
+fn choose(wanted: &str, last: &str, installed: impl Fn(&str) -> bool) -> (String, Option<String>) {
+    let wanted = wanted.trim();
+    if wanted.is_empty() || wanted.eq_ignore_ascii_case(config::FONT) {
+        return (config::FONT.into(), None);
+    }
+    if installed(wanted) {
+        return (wanted.into(), None);
+    }
+    let font = if installed(last) { last } else { config::FONT };
+    let missing = tr("Font not found", "No encuentro la fuente");
+    (font.into(), Some(format!("{missing}: {wanted}. {}: {font}", tr("Using", "Uso"))))
+}
+
 /// Instala letras e iconos. Devuelve un aviso si la fuente elegida no está instalada.
 pub fn set_fonts(ctx: &egui::Context, font: &str) -> Option<String> {
     let mut fonts = FontDefinitions::default();
@@ -33,16 +53,17 @@ pub fn set_fonts(ctx: &egui::Context, font: &str) -> Option<String> {
         }
     };
     let system = system_font(font);
-    if let Some(bytes) = &system {
+    let missing = system.is_none();
+    if let Some(bytes) = system.or_else(|| system_font(config::FONT)) {
         // También como respaldo de la letra de la interfaz, para que los símbolos de Nerd Fonts salgan en los alias.
-        add("sistema", FontData::from_owned(bytes.clone()), &[FontFamily::Monospace, FontFamily::Proportional]);
+        add("sistema", FontData::from_owned(bytes), &[FontFamily::Monospace, FontFamily::Proportional]);
     }
     let atkinson = FontData::from_static(include_bytes!("../assets/AtkinsonHyperlegibleNext.ttf"));
     add("atkinson", atkinson, &[FontFamily::Proportional]);
     let lucide = FontData::from_static(lucide_icons::LUCIDE_FONT_BYTES);
     add("lucide", lucide, &[FontFamily::Name("lucide".into())]);
     ctx.set_fonts(fonts);
-    system.is_none().then(|| {
+    missing.then(|| {
         format!("{}: {font}", tr("Font not found, using the default one", "No encuentro la fuente, uso la predeterminada"))
     })
 }
@@ -195,4 +216,21 @@ fn frosted() -> egui::ColorImage {
     let soft = image::imageops::blur(&marks, 10.0);
     let pixels = soft.pixels().map(|p| TEXT.gamma_multiply(f32::from(p.0[0]) / 255.0 * 0.9)).collect();
     egui::ColorImage::new([360, 60], pixels)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_font_keeps_the_last_valid_one() {
+        let installed = |name: &str| ["Hack", "Monaco"].contains(&name);
+        assert_eq!(choose(" Hack ", "Monaco", installed), ("Hack".into(), None));
+        assert_eq!(choose("  ", "Monaco", installed), (config::FONT.into(), None));
+        for (last, expected) in [("Monaco", "Monaco"), ("Borrada", config::FONT), ("", config::FONT)] {
+            let (font, warning) = choose("asdf", last, installed);
+            assert_eq!(font, expected);
+            assert!(warning.unwrap().contains("asdf"));
+        }
+    }
 }
