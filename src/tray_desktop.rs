@@ -134,8 +134,8 @@ impl App {
             menu.append(&MenuItem::new(error, false, None))?;
         }
         menu.append(&PredefinedMenuItem::separator())?;
-        menu.append(&MenuItem::with_id("open", "Abrir clipo", true, None))?;
-        menu.append(&MenuItem::with_id("quit", "Dejar de vigilar", true, None))?;
+        menu.append(&MenuItem::with_id("open", tr("Open clipo", "Abrir clipo"), true, None))?;
+        menu.append(&MenuItem::with_id("quit", tr("Stop watching", "Dejar de vigilar"), true, None))?;
         tray.set_menu(Some(Box::new(menu)));
         Ok(())
     }
