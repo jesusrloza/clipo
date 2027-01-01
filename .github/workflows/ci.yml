@@ -1,5 +1,6 @@
 name: CI
 # En main y en los PR, solo Linux. Los tres sistemas, con un tag de versión o a mano: gh workflow run ci.yml
+# A mano, uno solo: gh workflow run ci.yml -f system=macos-latest
 # Cómo se publica una versión: RELEASING.md
 on:
   push:
@@ -10,17 +11,24 @@ on:
   pull_request:
     paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
+    inputs:
+      system:
+        description: Which system to test
+        type: choice
+        default: all
+        options: [all, ubuntu-24.04, windows-latest, macos-latest]
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ inputs.system }}
   cancel-in-progress: true
 jobs:
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
+        # ubuntu-24.04 y no latest: lo compilado en un Ubuntu no abre en los anteriores.
+        os: ${{ inputs.system && inputs.system != 'all' && fromJSON(format('["{0}"]', inputs.system)) || fromJSON((github.event_name == 'workflow_dispatch' || github.ref_type == 'tag') && '["ubuntu-24.04", "windows-latest", "macos-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -31,6 +39,9 @@ jobs:
           grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml || { echo "::error::$GITHUB_REF_NAME no coincide con la versión de Cargo.toml"; exit 1; }
       - run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Lo compilado vale también si luego falla una prueba.
+          cache-on-failure: true
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       # El programa de verdad: instalarlo, copiar algo y ver que lo guarda.
@@ -77,3 +88,65 @@ jobs:
           sleep 1
           clipo status | grep stopped
           ./uninstall.sh
+      # Lo que se descarga de cada versión, probado como lo usaría alguien.
+      - if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        shell: bash
+        run: ./package.sh
+      - if: runner.os == 'Linux' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
+        run: |
+          sudo apt-get install -yq libgl1-mesa-dri ./dist/clipo-linux-x64.deb
+          systemd-analyze --user verify /usr/lib/systemd/user/clipo.service
+          test -e /usr/lib/systemd/user/graphical-session.target.wants/clipo.service
+          export XDG_RUNTIME_DIR=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d)
+          dbus-run-session -- xvfb-run -a bash -ec '
+            code=0; timeout 15 /usr/bin/clipo || code=$?
+            test $code = 124
+            printf "hola desde el paquete" | xclip -selection clipboard
+            sleep 2
+            grep -rqx "hola desde el paquete" $XDG_DATA_HOME/clipo
+            /usr/bin/clipo stop'
+      - if: runner.os == 'Windows' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
+        shell: powershell
+        run: |
+          Expand-Archive dist\clipo-windows-x64.zip $env:RUNNER_TEMP\clipo
+          $bin = "$env:RUNNER_TEMP\clipo\clipo.exe"
+          Start-Process -Wait $bin start
+          Set-Clipboard 'hola desde el paquete'
+          Start-Sleep 3
+          $clips = Get-ChildItem $env:LOCALAPPDATA\clipo -File | Where-Object Name -match '^[0-9a-f]{16}$'
+          if (($clips | Get-Content) -notcontains 'hola desde el paquete') { throw 'no guardo la copia' }
+          Start-Process -Wait $bin stop
+          if (Get-Process clipo -ErrorAction SilentlyContinue) { throw 'sigue en marcha' }
+      - if: runner.os == 'macOS' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
+        run: |
+          ditto -x -k dist/clipo-macos-arm64.zip /tmp/app
+          codesign --verify --strict /tmp/app/clipo.app
+          open /tmp/app/clipo.app
+          sleep 15
+          printf 'hola desde el paquete' | pbcopy
+          sleep 3
+          grep -rqx 'hola desde el paquete' ~/Library/Application\ Support/clipo
+          /tmp/app/clipo.app/Contents/MacOS/clipo stop
+      - if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ runner.os }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+  publish:
+    if: github.ref_type == 'tag'
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --title "clipo ${GITHUB_REF_NAME#v}" --generate-notes dist/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

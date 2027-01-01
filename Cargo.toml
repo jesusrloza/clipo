@@ -40,6 +40,9 @@ objc2-foundation = { version = "0.3.2", default-features = false, features = ["s
 [dev-dependencies]
 rqrr = { version = "0.11.0", default-features = false }
 
+[profile.release]
+strip = true
+
 # Dibujar y leer decenas de QR sin optimizar tarda 15 s.
 [profile.test]
 opt-level = 2

@@ -1,5 +1,6 @@
 # clipo
 
+[![Release](https://img.shields.io/github/v/release/jesusrloza/clipo)](https://github.com/jesusrloza/clipo/releases/latest)
 [![CI](https://github.com/jesusrloza/clipo/actions/workflows/ci.yml/badge.svg)](https://github.com/jesusrloza/clipo/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/jesusrloza/clipo)](LICENSE)
 [![Written in Rust](https://img.shields.io/badge/Rust-2024_edition-b7410e?logo=rust)](Cargo.toml)
@@ -20,7 +21,7 @@ it that usually take another app: saving a snippet, pasting a password, reading 
 If you know Ditto or CopyQ, you already know the idea.
 
 - **Light.** The background process uses about 14 MB of memory and practically no CPU while idle, because it waits for the
-  system to report a copy.[^measured] There is no browser engine inside, just one native executable of 29 MB.
+  system to report a copy.[^measured] There is no browser engine inside, just one native executable of 21 MB.
 - **Private.** clipo has no network code. Your history never leaves your computer.
 - **Yours.** The history is a folder of ordinary text and PNG files, not a database only clipo can open.
 
@@ -60,7 +61,42 @@ and Spanish (`docs/es.html`).
 
 ## Install
 
-You need a recent version of [Rust](https://rustup.rs).
+Download clipo for your system.
+
+| System | Download |
+|---|---|
+| **Ubuntu 24.04 or later, Debian 13 or later** | [clipo-linux-x64.deb](https://github.com/jesusrloza/clipo/releases/latest/download/clipo-linux-x64.deb) |
+| **Other Linux** (x64, glibc 2.39 or later) | [clipo-linux-x64.tar.gz](https://github.com/jesusrloza/clipo/releases/latest/download/clipo-linux-x64.tar.gz) |
+| **Windows** (x64) | [clipo-windows-x64.zip](https://github.com/jesusrloza/clipo/releases/latest/download/clipo-windows-x64.zip) |
+| **macOS** (Apple Silicon) | [clipo-macos-arm64.zip](https://github.com/jesusrloza/clipo/releases/latest/download/clipo-macos-arm64.zip) |
+
+**Ubuntu and Debian.** In the folder with the download, run `sudo apt install ./clipo-linux-x64.deb`, then open clipo from
+your applications. From the next session it starts by itself. To remove it, run `sudo apt remove clipo`.
+
+**Other Linux.** On GNOME you need the AppIndicator extension. In the folder with the download, run:
+
+```bash
+mkdir -p ~/.local && tar xzf clipo-linux-x64.tar.gz -C ~/.local --strip-components=1
+systemctl --user daemon-reload && systemctl --user enable --now clipo
+```
+
+**Windows.** Right-click the ZIP, choose **Extract All** and open `clipo.exe`. The first time, Windows may say that it
+protected your PC: choose **More info** and then **Run anyway**. Its icon may be behind the arrow next to the clock.
+To start it with Windows, press `Win+R`, type `shell:startup` and put a shortcut to `clipo.exe` in that folder.
+
+**macOS.** Open the ZIP and move clipo to Applications. The first time, macOS will not open it: go to **System Settings →
+Privacy & Security** and choose **Open Anyway**. To start it with your Mac, add it in **General → Login Items**.
+
+Windows and macOS show those warnings because clipo is not signed with a paid certificate. If you prefer, build it
+yourself. To update, choose **Stop watching** in its menu, download the new version and repeat the steps: your history stays.
+[All versions](https://github.com/jesusrloza/clipo/releases).
+
+To search the text in images, clipo uses [Tesseract](https://github.com/tesseract-ocr/tesseract). The `.deb` brings it; on
+the other systems, the [guide](#user-guide) has the command.
+
+### Build it yourself
+
+This also works on a Mac with Intel. You need a recent version of [Rust](https://rustup.rs).
 
 **Linux and macOS**
 

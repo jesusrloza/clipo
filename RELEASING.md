@@ -27,7 +27,7 @@ Raise only one, the highest that applies. The numbers to its right go back to ze
 | Push to `main`, or a pull request | Linux |
 | Only `docs/` or `.md` files changed | Nothing |
 | Run by hand | Linux, Windows and macOS |
-| `v*` tag | Linux, Windows and macOS, after checking that the tag matches `Cargo.toml` |
+| `v*` tag | Linux, Windows and macOS, after checking that the tag matches `Cargo.toml`. Then it publishes the release |
 
 A commit with `[skip ci]` in its message runs nothing, not even when you tag it. Never tag one.
 
@@ -35,6 +35,7 @@ Before a release, or after changing code specific to Windows or macOS, run the t
 
 ```bash
 gh workflow run ci.yml                 # main
+gh workflow run ci.yml -f system=macos-latest   # only one system
 gh workflow run ci.yml --ref dev       # another branch
 ```
 
@@ -70,11 +71,14 @@ You need the [GitHub CLI](https://cli.github.com) and, once, `cargo install carg
    git push origin v0.1.1
    ```
 
-5. When the tag passes too, publish the release with notes taken from the commits:
+5. When the tag passes too, CI publishes the release by itself, with the downloads for each system and notes taken from
+   the commits. Improve the notes if they need it:
 
    ```bash
-   gh release create v0.1.1 --verify-tag --generate-notes
+   gh release edit v0.1.1 --notes-file notes.md
    ```
+
+`package.sh` makes the downloads. Running CI by hand makes them too, without publishing: they stay with that run for 3 days.
 
 If a job was never picked up ("not acquired by Runner"), GitHub had no free machine, which happens with macOS. Repeat only
 that part with `gh run rerun --failed`.
