@@ -110,7 +110,9 @@ jobs:
         run: |
           Expand-Archive dist\clipo-windows-x64.zip $env:RUNNER_TEMP\clipo
           $bin = "$env:RUNNER_TEMP\clipo\clipo.exe"
-          Start-Process -Wait $bin start
+          # Sin -Wait: esperaria tambien al daemon, que no termina.
+          Start-Process $bin start
+          Start-Sleep 5
           Set-Clipboard 'hola desde el paquete'
           Start-Sleep 3
           $clips = Get-ChildItem $env:LOCALAPPDATA\clipo -File | Where-Object Name -match '^[0-9a-f]{16}$'
